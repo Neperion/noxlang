@@ -69,7 +69,7 @@ main := proc() -> Result(Error) {
             std.os.exit(2);
         }
     }
-    tmp := try fs.TempDir.create(s, a, "noxlang.dev-check-"&);
+    tmp := try fs.TempDir.create(s, a, "noxlang-check-"&);
     defer tmp mut&.drop(s, a);
     checker := Checker{ .a = a, .s = s, .nox = nox, .tmp = tmp.path };
     for dir: in ["content"&, "blogs"&] {
