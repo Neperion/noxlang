@@ -1,0 +1,19 @@
+/* Inside the compiler: a terminal. Dark in light mode too. */
+.theme-inside-the-compiler {
+  --b-bg: #0d1117; --b-fg: #d6dde6; --b-muted: #8b96a5; --b-accent: #3fd17a; --b-line: #263040; --b-code-bg: #161b22;
+  --b-head: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+  --kw: #ff7ab8; --kd: #c3a6ff; --ty: #5fd4e6; --fn: #82b1ff; --fld: #ffab91; --cst: #ffcb6b; --num: #f7d774;
+  --str: #a5e075; --esc: #5fe0c8; --com: #6a7686; --lbl: #c3a6ff; --op: #9aa7bd; --pun: #6f7a8c;
+  --err: #ff6b6b; --warn: #ffcb6b; --note: #82b1ff; --ok: #3fd17a;
+}
+.theme-inside-the-compiler .masthead .blogname::before { content: "$ "; color: var(--b-accent); }
+.theme-inside-the-compiler .masthead .blogname::after { content: "_"; color: var(--b-accent); animation: itc-blink 1.1s steps(1) infinite; }
+@keyframes itc-blink { 50% { opacity: 0; } }
+.theme-inside-the-compiler .masthead .blogname { font-size: 2.1rem; text-transform: lowercase; }
+.theme-inside-the-compiler .masthead.mini .blogname { font-size: 1.35rem; }
+.theme-inside-the-compiler article h1 { font-size: 1.8rem; }
+.theme-inside-the-compiler article h2 { font-size: 1.2rem; }
+.theme-inside-the-compiler article h2::before { content: "## "; color: var(--b-accent); }
+.theme-inside-the-compiler article h3::before { content: "### "; color: var(--b-accent); }
+.theme-inside-the-compiler .post-list .title { font-size: 1.1rem; }
+.theme-inside-the-compiler .byline, .theme-inside-the-compiler time { font-family: var(--b-head); }

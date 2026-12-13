@@ -1,0 +1,19 @@
+/* Counterpoint: an op-ed page. Newsprint, serif type, a double rule. */
+.theme-counterpoint {
+  --b-bg: #fbf8f1; --b-fg: #1c1a17; --b-muted: #6b645a; --b-accent: #9b1c1c; --b-line: #d9d1c3;
+  --b-code-bg: #f3eee3; --b-font: Georgia, "Times New Roman", serif; --b-head: Georgia, "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-counterpoint { --b-bg: #1b1915; --b-fg: #ece5d8; --b-muted: #a89f90; --b-accent: #f08b7f; --b-line: #3b362e; --b-code-bg: #24211b; }
+}
+.theme-counterpoint .masthead { text-align: center; border-bottom: 4px double var(--b-fg); }
+.theme-counterpoint .masthead .blogname { font-size: 3.2rem; letter-spacing: .04em; text-transform: uppercase; font-weight: 400; }
+.theme-counterpoint .masthead.mini .blogname { font-size: 1.9rem; }
+.theme-counterpoint .masthead .tagline { font-style: italic; }
+.theme-counterpoint .masthead nav { justify-content: center; text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; }
+.theme-counterpoint article h1 { font-size: 2.5rem; font-weight: 400; text-align: center; }
+.theme-counterpoint .byline { text-align: center; font-style: italic; }
+.theme-counterpoint .reply { border: 1px solid var(--b-fg); border-left-width: 1px; text-align: center; font-style: italic; background: var(--b-code-bg); }
+.theme-counterpoint .reply .label { font-style: normal; color: var(--b-accent); font-weight: 700; }
+.theme-counterpoint article > .byline + p::first-letter, .theme-counterpoint article > .reply + p::first-letter { float: left; font-size: 3.3rem; line-height: .9; padding: .25rem .4rem 0 0; color: var(--b-accent); }
+.theme-counterpoint article h2 { font-weight: 400; font-style: italic; border-top: 1px solid var(--b-line); padding-top: .6rem; }

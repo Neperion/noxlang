@@ -1,0 +1,743 @@
+// The Nox website, generated from the docs of the core repository:
+//
+//   nox run gen/site.nox -- [--core DIR] [--out DIR] [--repo URL]
+//
+// Every Markdown file under core/docs/ becomes a page at the same place
+// (`docs/book/03-numbers.md` is `book/03-numbers.html`, a README is its
+// folder's `index.html`), and so does every file under content/ (the
+// pages that exist only on the site: install, community, playground).
+// content/index.md is the home page, and static/ is copied as it is.
+// Links between docs become links between pages; links to other files of
+// the repository go to GitHub.
+//
+// The blogs come from blogs/: each folder is a blog with a blog.md (its
+// title, tagline and About), a theme.css (its look, under
+// `.theme-<folder>`) and its posts. Each gets its own masthead, index and
+// Atom feed under blog/<folder>/, and blog/index.html shows them all.
+std := import("std.nox");
+using std.prelude;
+markdown := import("markdown.nox");
+blogs := import("blog.nox");
+fs := std.fs;
+mem := std.mem;
+Stream := std.Stream;
+
+Page := struct {
+    src: *str,          // the file it comes from
+    as_doc: *str,       // where it sits among the docs: its links are relative to that
+    out: *str,          // where it goes in the site
+    section: *str,      // "book", "learn", "reference", "compare", "blog"; "" at the top
+    home: bool = false, // the home page: no sidebars
+    title: *str = ""&,
+    body: *str = ""&,
+    toc: *[]markdown.Heading = mem.empty(markdown.Heading),
+    blog: ?usize = null,    // blog pages: which blog (null on the page of all blogs)
+    is_index: bool = false, // a blog's index, or the page of all blogs
+    text: *str = ""&,       // blog pages: the Markdown after the front matter
+    meta: blogs.Meta = .{ },
+};
+
+Blog := struct {
+    name: *str,             // its folder: `theme-<name>`, blog/<name>/
+    meta: blogs.Meta,       // title, tagline
+    index: usize = 0,       // its index page
+    posts: List(usize) = .{ },  // newest first
+};
+
+// The page of all blogs lists them in this order.
+BLOG_ORDER := [
+    "counterpoint"&,
+    "design-notes"&,
+    "inside-the-compiler"&,
+    "side-by-side"&,
+    "bare-metal"&,
+    "the-ledger"&,
+    "puzzlers"&,
+    "coming-from"&,
+    "devlog"&,
+];
+
+Site := struct {
+    a: Allocator,
+    s: Stream,
+    core: *str,
+    www: *str,
+    out: *str,
+    repo: *str,
+    base: *str,             // the site's address, for feeds and share cards
+    pages: List(Page) = .{ },
+    blogs: List(Blog) = .{ },
+    by_doc: HashMap(*str, usize) = .{ },
+    current: usize = 0,
+};
+
+// The sidebar's order; pages not listed follow in file name order.
+ORDER := [
+    "learn/tour.html"&,
+    "learn/examples.html"&,
+    "reference/language.html"&,
+    "reference/stdlib.html"&,
+    "reference/tooling.html"&,
+    "reference/safety.html"&,
+    "reference/internals.html"&,
+    "reference/roadmap.html"&,
+    "reference/friction.html"&,
+    "compare/decisions.html"&,
+    "compare/zig.html"&,
+    "compare/performance.html"&,
+];
+
+SECTIONS := [
+    ("learn"&, "Learn"&),
+    ("book"&, "The book"&),
+    ("reference"&, "Reference"&),
+    ("compare"&, "Compare"&),
+    ("blog"&, "Blog"&),
+];
+
+main := proc() -> Result(Error) {
+    arena := std.heap.ArenaAllocator.new(std.heap.allocator);
+    defer arena mut&.drop();
+    a := arena mut&.allocator();
+    site := Site{
+        .a = a,
+        .s = Stream.blocking(),
+        .core = "core"&,
+        .www = "."&,
+        .out = "_site"&,
+        .repo = "https://github.com/Neperion/nox"&,
+        .base = "https://noxlang.dev"&,
+    };
+    args := std.os.args();
+    with i: usize = 1 while i + 1 < args.len {
+        defer i += 2;
+        name := args[i]*;
+        value := args[i + 1]*;
+        if name.eq("--core"&) { site.core = value }
+        else if name.eq("--www"&) { site.www = value }
+        else if name.eq("--out"&) { site.out = value }
+        else if name.eq("--repo"&) { site.repo = value }
+        else if name.eq("--base"&) { site.base = value }
+        else {
+            eprintln(f"site: unknown option {name}");
+            std.os.exit(2);
+        }
+    }
+    try site mut&.collect();
+    for page: in site.pages.elems, n: in 0.. {
+        site.current = n;
+        try site mut&.render(page);
+    }
+    for page: in site.pages.elems {
+        try site mut&.write(page);
+    }
+    try site mut&.copy_static();
+    try site mut&.write_feeds();
+    println(f"site: {site.pages.elems.len} pages in {site.out}");
+    return .ok;
+};
+
+// ------------------------------------------------------------------ pages
+
+Site.collect := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    docs := try f"{this*.core}/docs".allocate(a);
+    for path: in try this.files(docs) {
+        rel := path*[docs.len + 1..];
+        if !rel.ends_with(".md"&) or rel.starts_with("blog/"&) { continue }   // the blogs come from blogs/
+        out := rel;
+        if rel.eq("README.md"&) {
+            out = "docs.html"&;
+        } else if rel.ends_with("README.md"&) {
+            out = try f"{rel[0..rel.len - 9]}index.html".allocate(a);
+        } else {
+            out = try f"{rel[0..rel.len - 3]}.html".allocate(a);
+        }
+        try this.add(.{ .src = path*, .as_doc = try f"docs/{rel}".allocate(a), .out = out, .section = section_of(out) });
+    }
+    content := try f"{this*.www}/content".allocate(a);
+    for path: in try this.files(content) {
+        rel := path*[content.len + 1..];
+        if rel.eq("index.md"&) {
+            try this.add(.{ .src = path*, .as_doc = "docs/index.md"&, .out = "index.html"&, .section = ""&, .home = true });
+        } else if rel.ends_with(".md"&) {
+            out := try f"{rel[0..rel.len - 3]}.html".allocate(a);
+            try this.add(.{ .src = path*, .as_doc = try f"docs/{rel}".allocate(a), .out = out, .section = section_of(out) });
+        }
+    }
+    try this.collect_blogs();
+    std.sort.sort_by(this*.pages.elems, proc(x: Page, y: Page) -> bool {
+        return x.out.order(y.out) == .less;
+    });
+    for page: in this*.pages.elems, n: in 0.. {
+        try this*.by_doc mut&.put(a, page*.as_doc, n);
+        if page*.meta.was.len > 0 {
+            try this*.by_doc mut&.put(a, page*.meta.was, n);     // links to where a post was
+        }
+        if page*.blog? => b: {
+            blog := this*.blogs.elems[b];
+            if page*.is_index {
+                blog*.index = n;
+            } else {
+                try blog*.posts mut&.append(a, n);
+            }
+        }
+    }
+    pages := this*.pages.elems;
+    for blog: in this*.blogs.elems {
+        std.sort.sort_by(blog*.posts.elems, proc(x: usize, y: usize) -> bool {
+            return pages[x]*.meta.date.order(pages[y]*.meta.date) == .greater;
+        });
+    }
+    return .ok;
+};
+
+// Each folder of blogs/ with a blog.md, its posts, and the page of all
+// blogs.
+Site.collect_blogs := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    root := try f"{this*.www}/blogs".allocate(a);
+    if !fs.exists(this*.s, root) { return .ok }
+    files := try this.files(root);
+    for path: in files {
+        rel := path*[root.len + 1..];
+        if !rel.ends_with("/blog.md"&) { continue }
+        name := rel[0..rel.len - 8];
+        meta := try blogs.front_matter(a, try fs.read_file(this*.s, a, path*));
+        try this*.blogs mut&.append(a, Blog{ .name = name, .meta = meta });
+        try this.add(.{
+            .src = path*,
+            .as_doc = try f"docs/blog/{name}/README.md".allocate(a),
+            .out = try f"blog/{name}/index.html".allocate(a),
+            .section = "blog"&,
+            .blog = this*.blogs.elems.len - 1,
+            .is_index = true,
+            .text = meta.body,
+            .meta = meta,
+        });
+    }
+    for path: in files {
+        rel := path*[root.len + 1..];
+        if !rel.ends_with(".md"&) or rel.ends_with("/blog.md"&) { continue }
+        slash := rel.index_of_scalar('/')? orelse continue;
+        name := rel[0..slash];
+        b := this.blog_named(name)? orelse continue;
+        meta := try blogs.front_matter(a, try fs.read_file(this*.s, a, path*));
+        post := rel[slash + 1..rel.len - 3];
+        try this.add(.{
+            .src = path*,
+            .as_doc = try f"docs/blog/{name}/{post}.md".allocate(a),
+            .out = try f"blog/{name}/{post}.html".allocate(a),
+            .section = "blog"&,
+            .blog = b,
+            .text = meta.body,
+            .meta = meta,
+        });
+    }
+    try this.add(.{ .src = ""&, .as_doc = "docs/blog/README.md"&, .out = "blog/index.html"&, .section = "blog"&, .is_index = true, .title = "Blogs"& });
+    return .ok;
+};
+
+Site.blog_named := proc(this: *mut Self, name: *str) -> ?usize {
+    for blog: in this*.blogs.elems, n: in 0.. {
+        if blog*.name.eq(name) { return n }
+    }
+    return null;
+};
+
+Site.add := proc(this: *mut Self, page: Page) -> Result(AllocError) {
+    return this*.pages mut&.append(this*.a, page);
+};
+
+section_of := proc(out: *str) -> *str {
+    if out.index_of_scalar('/')? => i: { return out[0..i] }
+    return ""&;
+};
+
+// The files under `root`, with `/` between the parts of their paths.
+Site.files := proc(this: *mut Self, root: *str) -> Result(Error, *[]*str) {
+    a := this*.a;
+    list: List(*str) = .{ };
+    walker := try fs.walk(this*.s, a, root);
+    defer walker mut&.drop(this*.s);
+    while (try walker mut&.next(this*.s))? => entry: {
+        if entry.kind != .file { continue }
+        path := try a.dupe(entry.path);
+        for c: in path {
+            if c* == '\\' { c* = '/' }
+        }
+        try list mut&.append(a, path);
+    }
+    return list.elems;
+};
+
+Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
+    a := this*.a;
+    if page*.src.len == 0 { return .ok }       // made by write_blog
+    text := page*.text if page*.blog != null else try fs.read_file(this*.s, a, page*.src);
+    doc := markdown.Doc.new(a, .{ .ctx = usize.from(this), .rewrite = rewrite& });
+    // the examples of these pages are compiled by tests (core's tests/run.py,
+    // gen/check.nox), so every Nox block but a fragment opens in the playground
+    if page*.blog != null or page*.section.len == 0 or page*.section.eq("book"&) or page*.section.eq("learn"&) or page*.section.eq("blog"&) {
+        doc.play = .tested;
+    }
+    try doc mut&.render(text);
+    page*.body = doc.html&.as_str();
+    page*.toc = doc.toc.elems;
+    page*.title = doc.title? orelse page*.out;
+    if page*.is_index and page*.meta.title.len > 0 {
+        page*.title = page*.meta.title;
+    }
+    return .ok;
+};
+
+// One line of Markdown (a summary, a title) as HTML, without a paragraph.
+Site.inline_html := proc(this: *mut Self, text: *str) -> Result(Error, *str) {
+    a := this*.a;
+    doc := markdown.Doc.new(a, .{ .ctx = usize.from(this), .rewrite = rewrite& });
+    try doc mut&.render(text);
+    html := doc.html&.as_str().trim_end("\n"&);
+    if html.starts_with("<p>"&) and html.ends_with("</p>"&) {
+        return html[3..html.len - 4];
+    }
+    return html;
+};
+
+// ------------------------------------------------------------------ links
+
+// `../reference/language.md#types` from docs/book/ is the page made of it,
+// relative to the page being written; another file of the repository is
+// on GitHub; a link to the site's own address (the core docs link to the
+// blogs that way) becomes relative; anything else stays as it is.
+rewrite := proc(ctx: usize, a: Allocator, url: *str) -> Result(AllocError, *str) {
+    this := (*mut Site).from(ctx);
+    if url.starts_with(this*.base) and url[this*.base.len..].starts_with("/"&) {
+        here := this*.pages.elems[this*.current];
+        return try f"{root_of(here*.out)}{url[this*.base.len + 1..]}".allocate(a);
+    }
+    for scheme: in ["http:"&, "https:"&, "mailto:"&, "#"&] {
+        if url.starts_with(scheme) { return url }
+    }
+    path := url;
+    fragment: *str = ""&;
+    if url.index_of_scalar('#')? => i: {
+        path = url[0..i];
+        fragment = url[i..];
+    }
+    if path.len == 0 { return url }
+    page := this*.pages.elems[this*.current];
+    dir := page*.as_doc[0..page*.as_doc.last_index_of_scalar('/')? orelse 0];
+    full := (try normalize(a, dir, path))? orelse return url;
+    root := root_of(page*.out);
+    if this*.by_doc&.get(full)? => n: {
+        return try f"{root}{this*.pages.elems[n]*.out}{fragment}".allocate(a);
+    }
+    // an example program opens in the playground, which has them all
+    // (gen/play-bundle.sh)
+    if full.starts_with("examples/"&) and full.ends_with(".nox"&) {
+        name := full["examples/"&.len..full.len - ".nox"&.len];
+        if name.index_of_scalar('/') == null {
+            return try f"{root}play.html#example={name}".allocate(a);
+        }
+    }
+    kind: *str = "tree"& if url.ends_with("/"&) or full.len == 0 else "blob"&;
+    return try f"{this*.repo}/{kind}/main/{full}{fragment}".allocate(a);
+};
+
+// `dir/path` without `.` and `..` parts; null if it leaves the repository.
+normalize := proc(a: Allocator, dir: *str, path: *str) -> Result(AllocError, ?*str) {
+    parts: List(*str) = .{ };
+    for half: in [dir, path] {
+        with it := half.split("/"&) while it mut&.next()? => part: {
+            if part.len == 0 or part.eq("."&) { continue }
+            if part.eq(".."&) {
+                if parts.elems.len == 0 { return null }
+                _ = parts mut&.pop();
+                continue;
+            }
+            try parts mut&.append(a, part);
+        }
+    }
+    return try parts.elems.join(a, "/"&);
+};
+
+// "../" once per folder of `out`, to reach the top of the site.
+root_of := proc(out: *str) -> *str {
+    depth := out.count("/"&);
+    return "../../../../"&[0..3 * depth];
+};
+
+// ------------------------------------------------------------------ layout
+
+Site.write := proc(this: *mut Self, page: *Page) -> Result(Error) {
+    if page*.section.eq("blog"&) { return this.write_blog(page) }
+    a := this*.a;
+    h: String = .{ };
+    try this.head(h mut&, page, false);
+    if page*.home or page*.out.eq("play.html"&) {
+        // the home page and the playground use the whole width
+        try h mut&.print(a, f"<main class=\"{"home"& if page*.home else "play"&}\">\n");
+        try h mut&.append(a, page*.body);
+        try h mut&.append(a, "</main>\n"&);
+    } else {
+        has_side := page*.section.len > 0;
+        has_toc := page*.toc.len >= 3;
+        try h mut&.print(a, f"<div class=\"page{" side"& if has_side else ""&}{" with-toc"& if has_toc else ""&}\">\n");
+        if has_side { try this.sidebar(h mut&, page) }
+        try h mut&.append(a, "<main class=\"doc\">\n"&);
+        try h mut&.append(a, try decorate(a, page*.out, page*.body));
+        if page*.section.eq("book"&) { try this.prev_next(h mut&, page) }
+        try h mut&.append(a, "</main>\n"&);
+        if has_toc {
+            try h mut&.append(a, "<nav class=\"toc\"><p>On this page</p><ul>\n"&);
+            for e: in page*.toc {
+                if e*.level != 2 { continue }
+                try h mut&.print(a, f"<li><a href=\"#{e*.id}\">{e*.html}</a></li>\n");
+            }
+            try h mut&.append(a, "</ul></nav>\n"&);
+        }
+        try h mut&.append(a, "</div>\n"&);
+    }
+    return this.finish(h mut&, page);
+};
+
+// `body` with Otus beside one heading of a few pages: reading on the
+// book's contents, asleep at the book's blocking calls, in a hard hat at
+// the safety catalogue's holes. The heading is found by its text, after
+// `>` (the end of the opening tag); a page without it stays as it is.
+decorate := proc(a: Allocator, out: *str, body: *str) -> Result(AllocError, *str) {
+    after: *str = ""&;
+    pose: *str = ""&;
+    alt: *str = ""&;
+    if out.eq("book/index.html"&) {
+        (after, pose, alt) = (">The Nox book"&, "reading"&, "Otus, the Nox owl, reading"&);
+    } else if out.eq("book/16-concurrency.html"&) {
+        (after, pose, alt) = (">Blocking calls"&, "blocking"&, "Otus, asleep: a blocking call stops every task"&);
+    } else if out.eq("reference/safety.html"&) {
+        (after, pose, alt) = (">3. Not caught"&, "unsafe"&, "Otus in a hard hat: what no build checks"&);
+    } else {
+        return body;
+    }
+    at := body.index_of(after)? orelse return body;
+    close := body[at..].index_of("</h"&)? orelse return body;
+    gt := body[at + close..].index_of(">"&)? orelse return body;
+    end := at + close + gt;
+    root := root_of(out);
+    img := try f"<img class=\"aside-otus\" src=\"{root}brand/otus-{pose}.svg\" alt=\"{alt}\" title=\"{alt}\" width=\"160\" height=\"160\">".allocate(a);
+    parts: [3]*str = [body[0..end + 1], img, body[end + 1..]];
+    return try parts&[..].join(a, ""&);
+};
+
+// The document's head and the site's top bar.
+Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) -> Result(Error) {
+    a := this*.a;
+    root := root_of(page*.out);
+    title: *str = "Nox"& if page*.home else try f"{try blogs.xml_escape(a, page*.title)} · Nox".allocate(a);
+    // 404.html is served at whatever address was missing (GitHub Pages):
+    // its links start from the site's root, wherever that address is
+    base: *str = "<base href=\"/\">\n"& if page*.out.eq("404.html"&) else ""&;
+    try h.print(a, f"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n{base}<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"{root}style.css\">\n");
+    if themed {
+        try h.print(a, f"<link rel=\"stylesheet\" href=\"{root}blog/themes.css\">\n");
+        if page*.blog? => b: {
+            name := this*.blogs.elems[b]*.name;
+            try h.print(a, f"<link rel=\"alternate\" type=\"application/atom+xml\" href=\"{root}blog/{name}/feed.xml\">\n");
+        } else {
+            try h.print(a, f"<link rel=\"alternate\" type=\"application/atom+xml\" href=\"{root}blog/feed.xml\">\n");
+        }
+    }
+    if page*.body.contains(" data-lang="&) {
+        try h.print(a, f"<script src=\"{root}code.js\" defer></script>\n");
+    }
+    try h.print(a, f"<link rel=\"icon\" href=\"{root}favicon.svg\" type=\"image/svg+xml\">\n<link rel=\"apple-touch-icon\" href=\"{root}apple-touch-icon.png\">\n");
+    // the card a link shows when it is shared (needs an absolute address)
+    try h.print(a, f"<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:image\" content=\"{this*.base}/social.png\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">\n</head>\n<body>\n");
+    // the wordmark: dark letters on a light page, light letters on a dark one
+    try h.print(a, f"<header class=\"top\"><a class=\"logo\" href=\"{root}index.html\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"{root}brand/nox-wordmark-on-dark.svg\"><img src=\"{root}brand/nox-wordmark-on-light.svg\" alt=\"Nox\" width=\"76\" height=\"28\"></picture></a><nav>");
+    for item: in [
+        ("learn/tour.html"&, "Tour"&, "learn"&),
+        ("book/index.html"&, "Book"&, "book"&),
+        ("reference/language.html"&, "Reference"&, "reference"&),
+        ("blog/index.html"&, "Blogs"&, "blog"&),
+        ("play.html"&, "Playground"&, "play"&),
+        ("install.html"&, "Install"&, "install"&),
+    ] {
+        here := page*.section.eq(item.2) or page*.out.starts_with(item.2) and page*.section.len == 0;
+        mark: *str = " class=\"here\""& if here else ""&;
+        try h.print(a, f"<a href=\"{root}{item.0}\"{mark}>{item.1}</a>");
+    }
+    try h.print(a, f"<a href=\"{this*.repo}\">GitHub</a></nav></header>\n");
+    return .ok;
+};
+
+// The footer, and the page written out.
+Site.finish := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(Error) {
+    a := this*.a;
+    root := root_of(page*.out);
+    try h.print(a, f"<footer>Nox is free software under the MIT licence. <a href=\"{this*.repo}\">Source</a> · <a href=\"{root}community.html\">Community</a> · <a href=\"{root}docs.html\">All documentation</a></footer>\n</body>\n</html>\n");
+    path := try f"{this*.out}/{page*.out}".allocate(a);
+    try make_dirs(this*.s, a, path);
+    try fs.write_file(this*.s, path, h.as_str());
+    return .ok;
+};
+
+// ------------------------------------------------------------------ blogs
+
+// A blog's index or post inside its themed box, or the page of all blogs.
+Site.write_blog := proc(this: *mut Self, page: *Page) -> Result(Error) {
+    a := this*.a;
+    root := root_of(page*.out);
+    h: String = .{ };
+    try this.head(h mut&, page, true);
+    if page*.blog == null {
+        try this.all_blogs(h mut&, page);
+        return this.finish(h mut&, page);
+    }
+    b := page*.blog? orelse return .ok;
+    blog := this*.blogs.elems[b];
+    try h mut&.print(a, f"<div class=\"blogbox theme-{blog*.name}\">\n");
+    try this.masthead(h mut&, blog, root, false);
+    if page*.is_index {
+        try h mut&.append(a, "<div class=\"blog-index\">\n<main class=\"posts\">\n<ul class=\"post-list\">\n"&);
+        for n: in blog*.posts.elems {
+            try this.post_item(h mut&, this*.pages.elems[n*], root);
+        }
+        try h mut&.print(a, f"</ul>\n</main>\n<aside class=\"about\"><p class=\"label\">About</p>\n{page*.body}{about_note()}</aside>\n</div>\n");
+    } else {
+        body := page*.body;
+        cut: usize = 0;
+        if body.index_of("</h1>"&)? => i: { cut = i + 5 }
+        try h mut&.append(a, "<div class=\"blog-post\">\n<main class=\"post\">\n<article>\n"&);
+        try h mut&.append(a, body[0..cut]);
+        try h mut&.print(a, f"\n<p class=\"byline\"><img class=\"byline-otus\" src=\"{root}brand/otus-avatar.svg\" alt=\"\" width=\"36\" height=\"36\">");
+        if page*.meta.date.len > 0 {
+            try h mut&.print(a, f"<time datetime=\"{page*.meta.date}\">{try blogs.long_date(a, page*.meta.date)}</time> · ");
+        }
+        try h mut&.append(a, "The Nox project · written with Claude</p>\n"&);
+        for r: in page*.meta.replies.elems {
+            title := try this.inline_html(r*.title);
+            try h mut&.print(a, f"<aside class=\"reply\"><span class=\"label\">In reply to</span> <a href=\"{r*.url}\">{title}</a><span class=\"by\">{r*.author}, {r*.year}</span></aside>\n");
+        }
+        try h mut&.append(a, body[cut..]);
+        try h mut&.append(a, "</article>\n</main>\n"&);
+        about := this*.pages.elems[blog*.index];
+        try h mut&.print(a, f"<aside class=\"about\"><p class=\"label\">About {blog*.meta.title}</p>\n{about*.body}{about_note()}");
+        try h mut&.append(a, "<p class=\"label\">More posts</p>\n<ul class=\"more\">\n"&);
+        shown := 0;
+        for n: in blog*.posts.elems {
+            other := this*.pages.elems[n*];
+            if other*.out.eq(page*.out) or shown == 5 { continue }
+            shown += 1;
+            try h mut&.print(a, f"<li><a href=\"{root}{other*.out}\">{try blogs.xml_escape(a, other*.title)}</a></li>\n");
+        }
+        try h mut&.append(a, "</ul>\n</aside>\n</div>\n"&);
+    }
+    try h mut&.append(a, "</div>\n"&);
+    return this.finish(h mut&, page);
+};
+
+about_note := proc() -> *str {
+    return "<p class=\"note\">Posts here are by the Nox project and written with Claude. Every Nox example in them is compiled by the site's tests, and the programs for a computer are run too.</p>\n"&;
+};
+
+Site.masthead := proc(this: *mut Self, h: *mut String, blog: *Blog, root: *str, mini: bool) -> Result(Error) {
+    a := this*.a;
+    home := try f"{root}blog/{blog*.name}/index.html".allocate(a);
+    try h.print(a, f"<header class=\"masthead{" mini"& if mini else ""&}\">\n<p class=\"blogname\"><a href=\"{home}\">{blog*.meta.title}</a></p>\n");
+    try h.print(a, f"<p class=\"tagline\">{try this.inline_html(blog*.meta.tagline)}</p>\n");
+    if !mini {
+        try h.print(a, f"<nav><a href=\"{home}\">Posts</a><a href=\"{root}blog/{blog*.name}/feed.xml\">Feed</a><a href=\"{root}blog/index.html\">All blogs</a></nav>\n");
+    }
+    try h.append(a, "</header>\n"&);
+    return .ok;
+};
+
+Site.post_item := proc(this: *mut Self, h: *mut String, post: *Page, root: *str) -> Result(Error) {
+    a := this*.a;
+    try h.print(a, f"<li><a class=\"title\" href=\"{root}{post*.out}\">{try blogs.xml_escape(a, post*.title)}</a>");
+    if post*.meta.date.len > 0 {
+        try h.print(a, f" <time datetime=\"{post*.meta.date}\">{try blogs.long_date(a, post*.meta.date)}</time>");
+    }
+    if post*.meta.summary.len > 0 {
+        try h.print(a, f"<p>{try this.inline_html(post*.meta.summary)}</p>");
+    }
+    try h.append(a, "</li>\n"&);
+    return .ok;
+};
+
+// blog/index.html: a card per blog, in its own look, with its newest posts.
+Site.all_blogs := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(Error) {
+    a := this*.a;
+    root := root_of(page*.out);
+    try h.append(a, "<main class=\"blogs\">\n<h1>Blogs</h1>\n<p class=\"lede\">Several blogs, each with its own subject, voice and look. All of them are by the Nox project and written with Claude, and every Nox example in them is compiled by the site's tests (and run, when it's a program for a computer rather than a chip). <a href=\"feed.xml\">One feed for all of them.</a></p>\n<div class=\"blog-grid\">\n"&);
+    for b: in try this.blog_order() {
+        blog := this*.blogs.elems[b*];
+        try h.print(a, f"<section class=\"blogcard theme-{blog*.name}\">\n");
+        try this.masthead(h, blog, root, true);
+        try h.append(a, "<ul class=\"post-list\">\n"&);
+        for n: in blog*.posts.elems, k: in 0.. {
+            if k == 3 { break }
+            try this.post_item(h, this*.pages.elems[n*], root);
+        }
+        count := blog*.posts.elems.len;
+        try h.print(a, f"</ul>\n<p class=\"all\"><a href=\"{root}blog/{blog*.name}/index.html\">{"All "& if count > 3 else ""&}{count} post{"s"& if count != 1 else ""&} →</a></p>\n</section>\n");
+    }
+    try h.append(a, "</div>\n</main>\n"&);
+    return .ok;
+};
+
+// The blogs in BLOG_ORDER, then any others by name.
+Site.blog_order := proc(this: *mut Self) -> Result(AllocError, *[]usize) {
+    a := this*.a;
+    order: List(usize) = .{ };
+    for name: in BLOG_ORDER {
+        if this.blog_named(name)? => b: { try order mut&.append(a, b) }
+    }
+    for blog: in this*.blogs.elems, b: in 0.. {
+        listed := false;
+        for name: in BLOG_ORDER {
+            if blog*.name.eq(name) { listed = true }
+        }
+        if !listed { try order mut&.append(a, b) }
+    }
+    return order.elems;
+};
+
+// An Atom feed per blog, and one for all of them; and the blogs' themes
+// in one stylesheet.
+Site.write_feeds := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    all: List(usize) = .{ };
+    css: String = .{ };
+    for blog: in this*.blogs.elems {
+        try this.feed(try f"blog/{blog*.name}/".allocate(a), blog*.meta.title, blog*.posts.elems);
+        for n: in blog*.posts.elems {
+            try all mut&.append(a, n*);
+        }
+        theme := try f"{this*.www}/blogs/{blog*.name}/theme.css".allocate(a);
+        if fs.exists(this*.s, theme) {
+            try css mut&.append(a, try fs.read_file(this*.s, a, theme));
+            try css mut&.append(a, "\n"&);
+        }
+    }
+    pages := this*.pages.elems;
+    std.sort.sort_by(all.elems, proc(x: usize, y: usize) -> bool {
+        return pages[x]*.meta.date.order(pages[y]*.meta.date) == .greater;
+    });
+    try this.feed("blog/"&, "Nox blogs"&, all.elems);
+    path := try f"{this*.out}/blog/themes.css".allocate(a);
+    try make_dirs(this*.s, a, path);
+    try fs.write_file(this*.s, path, css&.as_str());
+    return .ok;
+};
+
+Site.feed := proc(this: *mut Self, dir: *str, title: *str, posts: *[]usize) -> Result(Error) {
+    a := this*.a;
+    x: String = .{ };
+    url := try f"{this*.base}/{dir}".allocate(a);
+    updated: *str = "2026-01-01"&;
+    for n: in posts {
+        date := this*.pages.elems[n*]*.meta.date;
+        if date.order(updated) == .greater { updated = date }
+    }
+    try x mut&.print(a, f"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n<title>{try blogs.xml_escape(a, title)}</title>\n<link href=\"{url}\"/>\n<link rel=\"self\" href=\"{url}feed.xml\"/>\n<id>{url}</id>\n<updated>{updated}T00:00:00Z</updated>\n<author><name>The Nox project</name></author>\n");
+    for n: in posts {
+        post := this*.pages.elems[n*];
+        link := try f"{this*.base}/{post*.out}".allocate(a);
+        try x mut&.print(a, f"<entry><title>{try blogs.xml_escape(a, post*.title)}</title><link href=\"{link}\"/><id>{link}</id><updated>{post*.meta.date}T00:00:00Z</updated><summary>{try blogs.xml_escape(a, post*.meta.summary)}</summary></entry>\n");
+    }
+    try x mut&.append(a, "</feed>\n"&);
+    path := try f"{this*.out}/{dir}feed.xml".allocate(a);
+    try make_dirs(this*.s, a, path);
+    try fs.write_file(this*.s, path, x&.as_str());
+    return .ok;
+};
+
+// The pages of `page`'s section, its index first.
+Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
+    a := this*.a;
+    root := root_of(page*.out);
+    name := page*.section;
+    for s: in SECTIONS {
+        if s.0.eq(page*.section) { name = s.1 }
+    }
+    index := try f"{page*.section}/index.html".allocate(a);
+    try h.print(a, f"<nav class=\"side\"><p class=\"section\">{name}</p><ul>\n");
+    listed: List(*Page) = .{ };
+    for p: in this*.pages.elems {
+        if p*.section.eq(page*.section) and p*.out.eq(index) { try listed mut&.append(a, p) }
+    }
+    for out: in ORDER {
+        for p: in this*.pages.elems {
+            if p*.section.eq(page*.section) and p*.out.eq(out) { try listed mut&.append(a, p) }
+        }
+    }
+    for p: in this*.pages.elems {
+        if !p*.section.eq(page*.section) or p*.out.eq(index) { continue }
+        known := false;
+        for out: in ORDER {
+            if p*.out.eq(out) { known = true }
+        }
+        if !known { try listed mut&.append(a, p) }
+    }
+    for p: in listed.elems {
+        mark: *str = " class=\"here\""& if p**.out.eq(page*.out) else ""&;
+        try h.print(a, f"<li><a href=\"{root}{p**.out}\"{mark}>{p**.title}</a></li>\n");
+    }
+    try h.append(a, "</ul></nav>\n"&);
+    return .ok;
+};
+
+// Links to the chapters before and after, in file name order.
+Site.prev_next := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
+    a := this*.a;
+    root := root_of(page*.out);
+    if page*.out.ends_with("index.html"&) { return .ok }
+    chapters: List(*Page) = .{ };
+    for p: in this*.pages.elems {
+        if p*.section.eq("book"&) and !p*.out.ends_with("index.html"&) {
+            try chapters mut&.append(a, p);
+        }
+    }
+    try h.append(a, "<nav class=\"prev-next\">"&);
+    for p: in chapters.elems, n: in 0.. {
+        if p**.out.eq(page*.out) {
+            if n > 0 {
+                prev := chapters.elems[n - 1]*;
+                try h.print(a, f"<a class=\"prev\" href=\"{root}{prev*.out}\">← {prev*.title}</a>");
+            }
+            if n + 1 < chapters.elems.len {
+                next := chapters.elems[n + 1]*;
+                try h.print(a, f"<a class=\"next\" href=\"{root}{next*.out}\">{next*.title} →</a>");
+            }
+        }
+    }
+    try h.append(a, "</nav>\n"&);
+    return .ok;
+};
+
+// Makes the folders above `path`.
+make_dirs := proc(s: Stream, a: Allocator, path: *str) -> Result(Error) {
+    _ = a;
+    i: usize = 0;
+    while i < path.len {
+        if path[i]* == '/' and i > 0 {
+            dir := path[0..i];
+            if !fs.exists(s, dir) { try fs.make_dir(s, dir) }
+        }
+        i += 1;
+    }
+    return .ok;
+};
+
+Site.copy_static := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    root := try f"{this*.www}/static".allocate(a);
+    for path: in try this.files(root) {
+        bytes := try fs.read_file(this*.s, a, path*);
+        out := try f"{this*.out}/{path*[root.len + 1..]}".allocate(a);
+        try make_dirs(this*.s, a, out);
+        try fs.write_file(this*.s, out, bytes);
+    }
+    return .ok;
+};

@@ -1,0 +1,828 @@
+// The Markdown the Nox docs use, to HTML: ATX headings (with ids), fenced
+// code (`nox` blocks coloured by highlight.nox), tables, nested bullet and
+// numbered lists, block quotes, rules, HTML blocks and comments; inline
+// code, links, `**strong**`, `*emphasis*` and `_emphasis_`, backslash
+// escapes. Links go through `Links.rewrite`, which the site sets to turn
+// `book/03-numbers.md` into the page it became.
+//
+//   doc := markdown.Doc.new(a, links);
+//   try doc mut&.render(text);       // doc.html, doc.title, doc.toc
+std := import("std.nox");
+using std.prelude;
+highlight := import("highlight.nox");
+
+export { Doc, Heading, Links }
+
+// How links are rewritten: `rewrite(ctx, url)` gives the URL to use.
+Links := struct {
+    ctx: usize,
+    rewrite: *proc(ctx: usize, a: Allocator, url: *str) -> Result(AllocError, *str),
+};
+
+Heading := struct { level: u8, id: *str, html: *str };
+
+Doc := struct {
+    a: Allocator,
+    links: Links,
+    html: String = .{ },
+    title: ?*str = null,          // the text of the first `#` heading
+    toc: List(Heading) = .{ },    // the `##` and `###` headings
+    ids: HashMap(*str, u32) = .{ },
+    // Which Nox blocks open in the playground (static/code.js adds the
+    // link): `.tested` pages have every block compiled by a test, except
+    // the ones after `<!-- fragment -->`; on the others only whole programs
+    // (a `main`) open.
+    play: Play = .programs,
+    marker: *str = ""&,                 // the `<!-- ... -->` line right before this block
+    elsewhere: List(*str) = .{ },       // programs built for another target (`<!-- build NAME: ... -->`)
+};
+
+Play := union { tested:, programs: };
+
+Doc.new := proc(a: Allocator, links: Links) -> Self {
+    return .{ .a = a, .links = links };
+};
+
+Doc.render := proc(this: *mut Self, text: *str) -> Result(AllocError) {
+    lines: List(*str) = .{ };
+    with it := text.split("\n"&) while it mut&.next()? => line: {
+        try lines mut&.append(this*.a, line.trim_end("\r"&));
+    }
+    return this.blocks(lines.elems, false);
+};
+
+Doc.put := proc(this: *mut Self, text: *str) -> Result(AllocError) {
+    return this*.html mut&.append(this*.a, text);
+};
+
+Doc.escaped := proc(this: *mut Self, text: *str) -> Result(AllocError) {
+    return highlight.escape(this*.a, this*.html mut&, text);
+};
+
+// ------------------------------------------------------------------ blocks
+
+is_blank := proc(line: *str) -> bool {
+    return line.trim(" \t"&).len == 0;
+};
+
+indent_of := proc(line: *str) -> usize {
+    n: usize = 0;
+    while n < line.len and line[n]* == ' ' { n += 1 }
+    return n;
+};
+
+is_fence := proc(line: *str) -> bool {
+    return line.trim_start(" "&).starts_with("```"&);
+};
+
+// `###` and its text, if the line is a heading.
+heading := proc(line: *str) -> ?(u8, *str) {
+    t := line.trim_start(" "&);
+    n: usize = 0;
+    while n < t.len and t[n]* == '#' { n += 1 }
+    if n == 0 or n > 6 { return null }
+    if n < t.len and t[n]* != ' ' { return null }
+    return (u8.from(n), t[n..].trim(" #"&));
+};
+
+is_rule := proc(line: *str) -> bool {
+    t := line.trim(" "&);
+    if t.len < 3 { return false }
+    c := t[0]*;
+    if c != '-' and c != '*' and c != '_' { return false }
+    for x: in t {
+        if x* != c and x* != ' ' { return false }
+    }
+    return true;
+};
+
+// A list item's marker: whether it is numbered, its number, and where the
+// item's text starts.
+Marker := struct { ordered: bool, number: u32, content: usize };
+
+marker := proc(line: *str) -> ?Marker {
+    i := indent_of(line);
+    if i >= line.len { return null }
+    c := line[i]*;
+    if (c == '-' or c == '*' or c == '+') and i + 1 < line.len and line[i + 1]* == ' ' {
+        if is_rule(line) { return null }
+        return Marker{ .ordered = false, .number = 0, .content = i + 2 };
+    }
+    j := i;
+    n: u32 = 0;
+    while j < line.len and line[j]* >= '0' and line[j]* <= '9' and j - i < 9 {
+        n = n * 10 + u32.from(line[j]* - '0');
+        j += 1;
+    }
+    if j > i and j + 1 < line.len and line[j]* == '.' and line[j + 1]* == ' ' {
+        return Marker{ .ordered = true, .number = n, .content = j + 2 };
+    }
+    return null;
+};
+
+is_table_separator := proc(line: *str) -> bool {
+    t := line.trim(" "&);
+    if t.len < 3 or t[0]* != '|' { return false }
+    for c: in t {
+        if c* != '|' and c* != '-' and c* != ':' and c* != ' ' { return false }
+    }
+    return true;
+};
+
+// Whether `line` begins a block of its own, so it ends a paragraph.
+starts_block := proc(line: *str) -> bool {
+    t := line.trim_start(" "&);
+    if is_fence(line) or heading(line) != null or t.starts_with(">"&) { return true }
+    if t.starts_with("<!--"&) { return true }
+    if marker(line)? => m: { return !m.ordered or m.number == 1 }
+    return false;
+};
+
+Doc.blocks := proc(this: *mut Self, lines: *[]*str, tight: bool) -> Result(AllocError) {
+    a := this*.a;
+    i: usize = 0;
+    while i < lines.len {
+        line := lines[i]*;
+        t := line.trim_start(" "&);
+        if !is_blank(line) and !t.starts_with("<!--"&) and !is_fence(line) {
+            this*.marker = ""&;
+        }
+        if is_blank(line) {
+            i += 1;
+        } else if t.starts_with("<!--"&) {
+            this*.marker = t;
+            if t.starts_with("<!-- build "&) {
+                rest := t["<!-- build "&.len..];
+                try this*.elsewhere mut&.append(a, rest[0..rest.index_of_scalar(':')? orelse rest.len]);
+            }
+            while i < lines.len and !lines[i]*.contains("-->"&) { i += 1 }
+            i += 1;
+        } else if is_fence(line) {
+            i = try this.code_block(lines, i);
+        } else if heading(line)? => h: {
+            try this.heading(h.0, h.1);
+            i += 1;
+        } else if is_rule(line) {
+            try this.put("<hr>\n"&);
+            i += 1;
+        } else if t.starts_with("|"&) and i + 1 < lines.len and is_table_separator(lines[i + 1]*) {
+            i = try this.table(lines, i);
+        } else if marker(line) != null {
+            i = try this.list(lines, i);
+        } else if t.starts_with(">"&) {
+            quoted: List(*str) = .{ };
+            while i < lines.len and lines[i]*.trim_start(" "&).starts_with(">"&) {
+                q := lines[i]*.trim_start(" "&)[1..];
+                try quoted mut&.append(a, q[1..] if q.starts_with(" "&) else q);
+                i += 1;
+            }
+            try this.put("<blockquote>\n"&);
+            try this.blocks(quoted.elems, false);
+            try this.put("</blockquote>\n"&);
+        } else if t.len > 1 and t[0]* == '<' and (ascii_letter(t[1]*) or t[1]* == '/') {
+            // an HTML block, as it is, up to a blank line
+            while i < lines.len and !is_blank(lines[i]*) {
+                try this.put(lines[i]*);
+                try this.put("\n"&);
+                i += 1;
+            }
+        } else {
+            start := i;
+            i += 1;
+            while i < lines.len and !is_blank(lines[i]*) and !starts_block(lines[i]*) { i += 1 }
+            text := try lines[start..i].join(a, "\n"&);
+            if !tight { try this.put("<p>"&) }
+            try this.inline(text.trim(" "&));
+            try this.put("\n"& if tight else "</p>\n"&);
+        }
+    }
+    return .ok;
+};
+
+ascii_letter := proc(c: u8) -> bool {
+    return c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z';
+};
+
+// The first line from `lines[from]` on that isn't blank, trimmed ("" at
+// the end).
+next_line := proc(lines: *[]*str, from: usize) -> *str {
+    for l: in lines[(from if from < lines.len else lines.len)..] {
+        if !is_blank(l*) {
+            return l*.trim_start(" "&);
+        }
+    }
+    return ""&;
+};
+
+// What the ```text block that follows `lines[from]` (after blank lines)
+// says went wrong: "does-not-compile" for a compiler error
+// (`file:line:col: error: ...`, or `error: ...`), "" for an error that
+// `main` returned (`error: .missing(...)`, no pose fits), "panics" for
+// anything else, and "" when no such block follows.
+failure := proc(lines: *[]*str, from: usize) -> *str {
+    i := from;
+    while i < lines.len and is_blank(lines[i]*) { i += 1 }
+    if i == lines.len or !lines[i]*.trim_start(" "&).starts_with("```text"&) {
+        return ""&;
+    }
+    i += 1;
+    returned := false;
+    while i < lines.len and !is_fence(lines[i]*) {
+        line := lines[i]*;
+        if line.starts_with("error: ."&) {
+            returned = true;
+        } else if line.contains(": error:"&) or line.starts_with("error:"&) {
+            return "does-not-compile"&;
+        }
+        i += 1;
+    }
+    return ""& if returned else "panics"&;
+};
+
+// A fenced block from `lines[start]`; returns the line after it.
+Doc.code_block := proc(this: *mut Self, lines: *[]*str, start: usize) -> Result(AllocError, usize) {
+    a := this*.a;
+    open := lines[start]*;
+    indent := indent_of(open);
+    lang := open.trim_start(" "&)[3..].trim(" "&);
+    i := start + 1;
+    body: List(*str) = .{ };
+    while i < lines.len and !is_fence(lines[i]*) {
+        l := lines[i]*;
+        cut := indent_of(l);
+        if cut > indent { cut = indent }
+        try body mut&.append(a, l[cut..]);
+        i += 1;
+    }
+    // Nox lines starting with `# ` (or a lone `#`) are hidden, as in Rust's
+    // books: the page shows them on request, and the tests and the
+    // playground get them without the mark
+    hidden: List(bool) = .{ };
+    hides := false;
+    if lang.eq("nox"&) {
+        for l: in body.elems {
+            h := l*.starts_with("# "&) or l*.eq("#"&);
+            if h {
+                l* = l*[2..] if l*.starts_with("# "&) else ""&;
+                hides = true;
+            }
+            try hidden mut&.append(a, h);
+        }
+    }
+    code := try body.elems.join(a, "\n"&);
+    class: *str = "code"&;
+    if lang.eq("output"&) {
+        class = "code output"&;
+    }
+    // Otus marks Nox that goes wrong on purpose, as Ferris does in Rust's
+    // book: a block that must fail (`<!-- fails -->`) doesn't compile, or
+    // panics when the text block after it says so; a block that turns the
+    // checks off is unsafe
+    // (a fragment followed by a compiler error doesn't compile either; a
+    // failing block without what it says right after it, like a puzzle
+    // whose answer comes later, gets none: Otus would tell)
+    otus: *str = ""&;
+    if lang.eq("nox"&) {
+        marked := this*.marker.trim_end(" "&);
+        if marked.eq("<!-- fails -->"&) and next_line(lines, i + 1).starts_with("```"&) {
+            otus = failure(lines, i + 1);
+            if otus.len == 0 and !next_line(lines, i + 1).starts_with("```text"&) {
+                otus = "panics"&;              // a failure whose text isn't shown
+            }
+        } else if marked.eq("<!-- fragment -->"&) and failure(lines, i + 1).eq("does-not-compile"&) {
+            otus = "does-not-compile"&;
+        } else if code.contains("set_runtime_safety(false)"&) {
+            otus = "unsafe"&;
+        }
+    }
+    // Code blocks name their language in a corner; text and output don't.
+    labelled := lang.eq("nox"&) or lang.eq("sh"&) or highlight.language(lang) != null;
+    if labelled {
+        play: *str = ""&;
+        if lang.eq("nox"&) {
+            play = try this.play_attribute(code);
+        }
+        this*.marker = ""&;
+        hid: *str = " data-hidden"& if hides else ""&;
+        mark: *str = (try f" data-otus=\"{otus}\"".allocate(a)) if otus.len > 0 else ""&;
+        try this*.html mut&.print(a, f"<pre class=\"{class}\" data-lang=\"{lang}\"{play}{hid}{mark}><code>");
+    } else {
+        try this*.html mut&.print(a, f"<pre class=\"{class}\"><code>");
+    }
+    if lang.eq("nox"&) and hides {
+        try this.hidden_lines(code, hidden.elems);
+    } else if lang.eq("nox"&) {
+        try highlight.nox_code(a, this*.html mut&, code);
+    } else if lang.eq("text"&) or lang.eq("output"&) {
+        try highlight.messages(a, this*.html mut&, code);
+    } else if lang.eq("sh"&) {
+        try highlight.shell(a, this*.html mut&, code);
+    } else if !(try highlight.foreign(a, this*.html mut&, lang, code)) {
+        try this.escaped(code);
+    }
+    try this.put("</code></pre>\n"&);
+    return i + 1;
+};
+
+// `code` coloured, its hidden lines (`hidden[i]`) inside `<span
+// class="hide">` with one of their line breaks, so that a hidden line
+// leaves no empty line: the one after it before the first line shown, the
+// one before it after. Every line shows when a colour span runs over the
+// end of a line (lines can't be cut there), or when all are hidden.
+Doc.hidden_lines := proc(this: *mut Self, code: *str, hidden: *[]bool) -> Result(AllocError) {
+    a := this*.a;
+    coloured: String = .{ };
+    try highlight.nox_code(a, coloured mut&, code);
+    lines: List(*str) = .{ };
+    with it := coloured&.as_str().split("\n"&) while it mut&.next()? => line: {
+        try lines mut&.append(a, line);
+    }
+    first: ?usize = null;          // the first line shown
+    whole := lines.elems.len == hidden.len;
+    i: usize = 0;
+    while whole and i < lines.elems.len {
+        line := lines.elems[i]*;
+        if occurrences(line, "<span"&) != occurrences(line, "</span>"&) { whole = false }
+        if first == null and !hidden[i]* { first = i }
+        i += 1;
+    }
+    shown := first? orelse lines.elems.len;
+    if !whole or shown == lines.elems.len {
+        return this.put(coloured&.as_str());
+    }
+    i = 0;
+    while i < lines.elems.len {
+        line := lines.elems[i]*;
+        if hidden[i]* and i < shown {
+            try this*.html mut&.print(a, f"<span class=\"hide\">{line}\n</span>");
+        } else if hidden[i]* {
+            try this*.html mut&.print(a, f"<span class=\"hide\">\n{line}</span>");
+        } else if i > shown {
+            try this*.html mut&.print(a, f"\n{line}");
+        } else {
+            try this.put(line);
+        }
+        i += 1;
+    }
+    return .ok;
+};
+
+// How many times `word` is in `text`.
+occurrences := proc(text: *str, word: *str) -> usize {
+    n: usize = 0;
+    i: usize = 0;
+    while i + word.len <= text.len {
+        if text[i..].starts_with(word) {
+            n += 1;
+            i += word.len;
+        } else {
+            i += 1;
+        }
+    }
+    return n;
+};
+
+// ` data-play` on a Nox block that opens in the playground, with the
+// program's name when it is a part of one (`<!-- part of NAME -->`: the
+// link opens all its parts); "" when it doesn't open.
+Doc.play_attribute := proc(this: *mut Self, code: *str) -> Result(AllocError, *str) {
+    m := this*.marker;
+    if m.starts_with("<!-- fragment"&) { return ""& }
+    if m.starts_with("<!-- part of "&) {
+        rest := m["<!-- part of "&.len..];
+        name := rest[0..rest.index_of_scalar(' ')? orelse rest.len];
+        for e: in this*.elsewhere.elems {
+            if e*.eq(name) { return ""& }
+        }
+        return try f" data-play=\"{name}\"".allocate(this*.a);
+    }
+    if this*.play == .tested or code.contains("main := proc"&) {
+        return " data-play"&;
+    }
+    return ""&;
+};
+
+Doc.heading := proc(this: *mut Self, level: u8, text: *str) -> Result(AllocError) {
+    a := this*.a;
+    start := this*.html&.len();
+    try this.inline(text);
+    inner := try a.dupe(this*.html&.as_str()[start..]);
+    this*.html mut&.truncate(start);
+    id := try this.unique_id(try slug(a, text));
+    if level == 1 and this*.title == null {
+        this*.title = try plain(a, text);
+    }
+    // a heading holding a link (to an example) can't be a link to itself too
+    linked := inner.contains("<a "&);
+    if level == 2 or level == 3 {
+        try this*.toc mut&.append(a, .{ .level = level, .id = id, .html = try unlinked(a, inner) if linked else inner });
+    }
+    if linked {
+        try this*.html mut&.print(a, f"<h{level} id=\"{id}\">{inner}</h{level}>\n");
+        return .ok;
+    }
+    try this*.html mut&.print(a, f"<h{level} id=\"{id}\"><a class=\"anchor\" href=\"#{id}\">");
+    try this.put(inner);
+    try this*.html mut&.print(a, f"</a></h{level}>\n");
+    return .ok;
+};
+
+// `html` without its `<a ...>` and `</a>` tags (for the table of contents,
+// whose entries are links already).
+unlinked := proc(a: Allocator, html: *str) -> Result(AllocError, *str) {
+    out: String = .{ };
+    i: usize = 0;
+    while i < html.len {
+        rest := html[i..];
+        if rest.starts_with("<a "&) {
+            i += rest.index_of_scalar('>')? orelse rest.len - 1;
+        } else if rest.starts_with("</a>"&) {
+            i += "</a>"&.len - 1;
+        } else {
+            try out mut&.append(a, rest[0..1]);
+        }
+        i += 1;
+    }
+    return out&.as_str();
+};
+
+// GitHub's ids: lower case, spaces to `-`, other punctuation dropped.
+slug := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
+    t := try plain(a, text);
+    out: List(u8) = .{ };
+    for c: in t {
+        x := c*;
+        if x >= 'A' and x <= 'Z' { x += 32 }
+        if x >= 'a' and x <= 'z' or x >= '0' and x <= '9' or x == '-' or x == '_' or x >= 0x80 {
+            try out mut&.append(a, x);
+        } else if x == ' ' {
+            try out mut&.append(a, '-');
+        }
+    }
+    return out.elems;
+};
+
+// The text of inline Markdown without its markup: `**a** [b](c)` is `a b`.
+plain := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
+    out: List(u8) = .{ };
+    i: usize = 0;
+    while i < text.len {
+        c := text[i]*;
+        if c == '`' or c == '*' or c == '[' {
+            i += 1;
+        } else if c == ']' {
+            i += 1;
+            if i < text.len and text[i]* == '(' {
+                while i < text.len and text[i]* != ')' { i += 1 }
+                i += 1;
+            }
+        } else if c == '\\' and i + 1 < text.len {
+            try out mut&.append(a, text[i + 1]*);
+            i += 2;
+        } else {
+            try out mut&.append(a, c);
+            i += 1;
+        }
+    }
+    return out.elems;
+};
+
+Doc.unique_id := proc(this: *mut Self, id: *str) -> Result(AllocError, *str) {
+    a := this*.a;
+    seen := this*.ids&.get(id)? orelse 0;
+    try this*.ids mut&.put(a, id, seen + 1);
+    if seen == 0 { return id }
+    return try f"{id}-{seen}".allocate(a);
+};
+
+// A table from `lines[start]` (header, separator, rows).
+Doc.table := proc(this: *mut Self, lines: *[]*str, start: usize) -> Result(AllocError, usize) {
+    a := this*.a;
+    aligns := try cells(a, lines[start + 1]*);
+    try this.put("<div class=\"table\"><table>\n<thead><tr>"&);
+    header := try cells(a, lines[start]*);
+    for cell: in header, n: in 0.. {
+        try this.cell("th"&, cell*, aligns, n);
+    }
+    try this.put("</tr></thead>\n<tbody>\n"&);
+    i := start + 2;
+    while i < lines.len and lines[i]*.trim_start(" "&).starts_with("|"&) {
+        try this.put("<tr>"&);
+        for cell: in try cells(a, lines[i]*), n: in 0.. {
+            try this.cell("td"&, cell*, aligns, n);
+        }
+        try this.put("</tr>\n"&);
+        i += 1;
+    }
+    try this.put("</tbody>\n</table></div>\n"&);
+    return i;
+};
+
+Doc.cell := proc(this: *mut Self, tag: *str, text: *str, aligns: *[]*str, n: usize) -> Result(AllocError) {
+    style: *str = ""&;
+    if n < aligns.len {
+        al := aligns[n]*;
+        left := al.starts_with(":"&);
+        right := al.ends_with(":"&);
+        if left and right { style = " style=\"text-align:center\""& }
+        else if right { style = " style=\"text-align:right\""& }
+    }
+    try this*.html mut&.print(this*.a, f"<{tag}{style}>");
+    try this.inline(try unescape_pipes(this*.a, text));
+    try this*.html mut&.print(this*.a, f"</{tag}>");
+    return .ok;
+};
+
+// A cell's text with `\|` as `|`: a pipe in a cell is escaped, even inside
+// a code span, as GitHub's Markdown wants it.
+unescape_pipes := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
+    if !text.contains("\\|"&) { return text }
+    out: List(u8) = .{ };
+    i: usize = 0;
+    while i < text.len {
+        if text[i]* == '\\' and i + 1 < text.len and text[i + 1]* == '|' {
+            i += 1;
+        }
+        try out mut&.append(a, text[i]*);
+        i += 1;
+    }
+    return out.elems;
+};
+
+// A row's cells, split at `|` outside code spans and not escaped.
+cells := proc(a: Allocator, line: *str) -> Result(AllocError, *[]*str) {
+    t := line.trim(" "&);
+    if t.starts_with("|"&) { t = t[1..] }
+    if t.ends_with("|"&) and !t.ends_with("\\|"&) { t = t[0..t.len - 1] }
+    out: List(*str) = .{ };
+    start: usize = 0;
+    in_code := false;
+    i: usize = 0;
+    while i < t.len {
+        c := t[i]*;
+        if c == '\\' {
+            i += 2;
+            continue;
+        }
+        if c == '`' { in_code = !in_code }
+        if c == '|' and !in_code {
+            try out mut&.append(a, t[start..i].trim(" "&));
+            start = i + 1;
+        }
+        i += 1;
+    }
+    try out mut&.append(a, t[start..].trim(" "&));
+    return out.elems;
+};
+
+// A list from `lines[start]`; returns the line after it.
+Doc.list := proc(this: *mut Self, lines: *[]*str, start: usize) -> Result(AllocError, usize) {
+    a := this*.a;
+    first := marker(lines[start]*)? orelse return start + 1;
+    base := indent_of(lines[start]*);
+    items: List(*[]*str) = .{ };
+    loose := false;
+    i := start;
+    while i < lines.len {
+        m := marker(lines[i]*)? orelse break;
+        if indent_of(lines[i]*) != base or m.ordered != first.ordered { break }
+        item: List(*str) = .{ };
+        try item mut&.append(a, lines[i]*[m.content..]);
+        i += 1;
+        while i < lines.len {
+            l := lines[i]*;
+            if is_blank(l) {
+                // a blank line: the item goes on if what follows is indented
+                j := i;
+                while j < lines.len and is_blank(lines[j]*) { j += 1 }
+                if j < lines.len and indent_of(lines[j]*) >= m.content {
+                    loose = true;
+                    while i < j {
+                        try item mut&.append(a, ""&);
+                        i += 1;
+                    }
+                    continue;
+                }
+                if j < lines.len and indent_of(lines[j]*) == base and marker(lines[j]*)? => next: {
+                    if next.ordered == first.ordered { loose = true }
+                }
+                break;
+            }
+            ind := indent_of(l);
+            if ind >= m.content {
+                try item mut&.append(a, l[m.content..]);
+            } else if ind == base and marker(l) != null or starts_block(l) and ind <= base {
+                break;
+            } else {
+                try item mut&.append(a, l[ind..]);      // a lazy continuation
+            }
+            i += 1;
+        }
+        try items mut&.append(a, item.elems);
+        if i < lines.len and is_blank(lines[i]*) {
+            j := i;
+            while j < lines.len and is_blank(lines[j]*) { j += 1 }
+            if j < lines.len and indent_of(lines[j]*) == base and marker(lines[j]*)? => next: {
+                if next.ordered == first.ordered { i = j }
+            }
+        }
+    }
+    if first.ordered {
+        if first.number != 1 {
+            try this*.html mut&.print(a, f"<ol start=\"{first.number}\">\n");
+        } else {
+            try this.put("<ol>\n"&);
+        }
+    } else {
+        try this.put("<ul>\n"&);
+    }
+    for item: in items.elems {
+        try this.put("<li>"&);
+        try this.blocks(item*, !loose);
+        try this.put("</li>\n"&);
+    }
+    try this.put("</ol>\n"& if first.ordered else "</ul>\n"&);
+    return i;
+};
+
+// ------------------------------------------------------------------ inline
+
+Doc.inline := proc(this: *mut Self, text: *str) -> Result(AllocError) {
+    a := this*.a;
+    i: usize = 0;
+    plain_start: usize = 0;
+    while i < text.len {
+        c := text[i]*;
+        rest := text[i..];
+        done: ?usize = null;         // where the markup just written ends
+        if c == '\\' and i + 1 < text.len and is_punctuation(text[i + 1]*) {
+            try this.escaped(text[plain_start..i]);
+            try this.escaped(text[i + 1..i + 2]);
+            done = i + 2;
+        } else if c == '`' {
+            n := run_of(rest, '`');
+            if close_run(text, i + n, n)? => close: {
+                try this.escaped(text[plain_start..i]);
+                code := text[i + n..close];
+                if code.len > 1 and code[0]* == ' ' and code[code.len - 1]* == ' ' {
+                    code = code[1..code.len - 1];
+                }
+                try this.put("<code>"&);
+                try this.escaped(code);
+                try this.put("</code>"&);
+                done = close + n;
+            } else {
+                done = null;
+                i += n - 1;
+            }
+        } else if c == '[' {
+            if link_at(text, i)? => l: {
+                try this.escaped(text[plain_start..i]);
+                url := try this*.links.rewrite*(this*.links.ctx, a, l.url);
+                try this.put("<a href=\""&);
+                try this.escaped(url);
+                try this.put("\">"&);
+                try this.inline(l.text);
+                try this.put("</a>"&);
+                done = l.end;
+            }
+        } else if c == '*' or c == '_' {
+            if emphasis_at(text, i)? => e: {
+                try this.escaped(text[plain_start..i]);
+                tag: *str = "strong"& if e.strong else "em"&;
+                try this*.html mut&.print(a, f"<{tag}>");
+                try this.inline(e.inner);
+                try this*.html mut&.print(a, f"</{tag}>");
+                done = e.end;
+            }
+        } else if c == '<' {
+            if rest.starts_with("<!--"&) {
+                if rest.index_of("-->"&)? => j: {
+                    try this.escaped(text[plain_start..i]);
+                    done = i + j + 3;
+                }
+            } else if rest.starts_with("<http"&) {
+                if rest.index_of_scalar('>')? => j: {
+                    try this.escaped(text[plain_start..i]);
+                    url := rest[1..j];
+                    try this.put("<a href=\""&);
+                    try this.escaped(url);
+                    try this.put("\">"&);
+                    try this.escaped(url);
+                    try this.put("</a>"&);
+                    done = i + j + 1;
+                }
+            }
+        }
+        if done? => d: {
+            i = d;
+            plain_start = d;
+        } else {
+            i += 1;
+        }
+    }
+    try this.escaped(text[plain_start..]);
+    return .ok;
+};
+
+is_punctuation := proc(c: u8) -> bool {
+    return "\\`*_{}[]()#+-.!|<>~\"'"&.index_of_scalar(c) != null;
+};
+
+run_of := proc(text: *str, c: u8) -> usize {
+    n: usize = 0;
+    while n < text.len and text[n]* == c { n += 1 }
+    return n;
+};
+
+// Where a run of exactly `n` backticks starts, from `from` on.
+close_run := proc(text: *str, from: usize, n: usize) -> ?usize {
+    i := from;
+    while i < text.len {
+        if text[i]* == '`' {
+            m := run_of(text[i..], '`');
+            if m == n { return i }
+            i += m;
+        } else {
+            i += 1;
+        }
+    }
+    return null;
+};
+
+Link := struct { text: *str, url: *str, end: usize };
+
+// `[text](url)` at `text[i]`.
+link_at := proc(text: *str, i: usize) -> ?Link {
+    depth: usize = 0;
+    j := i;
+    while j < text.len {
+        c := text[j]*;
+        if c == '\\' {
+            j += 2;
+            continue;
+        }
+        if c == '`' {
+            n := run_of(text[j..], '`');
+            j = (close_run(text, j + n, n)? orelse return null) + n;
+            continue;
+        }
+        if c == '[' { depth += 1 }
+        if c == ']' {
+            depth -= 1;
+            if depth == 0 { break }
+        }
+        j += 1;
+    }
+    if j + 1 >= text.len or text[j + 1]* != '(' { return null }
+    k := j + 2;
+    parens: usize = 1;
+    while k < text.len {
+        if text[k]* == '(' { parens += 1 }
+        if text[k]* == ')' {
+            parens -= 1;
+            if parens == 0 { break }
+        }
+        k += 1;
+    }
+    if k >= text.len { return null }
+    url := text[j + 2..k].trim(" "&);
+    // `(url "title")`: the title is dropped
+    if url.index_of(" \""&)? => q: { url = url[0..q] }
+    return Link{ .text = text[i + 1..j], .url = url, .end = k + 1 };
+};
+
+Emphasis := struct { strong: bool, inner: *str, end: usize };
+
+// `**strong**`, `*em*` or `_em_` at `text[i]`. An underscore only counts
+// at the edges of a word, so `snake_case_name` stays as it is.
+emphasis_at := proc(text: *str, i: usize) -> ?Emphasis {
+    c := text[i]*;
+    n := run_of(text[i..], c);
+    if n > 2 { return null }
+    open_end := i + n;
+    if open_end >= text.len or text[open_end]* == ' ' { return null }
+    if c == '_' and i > 0 and is_word(text[i - 1]*) { return null }
+    j := open_end;
+    while j + n <= text.len {
+        if text[j]* == '`' {
+            m := run_of(text[j..], '`');
+            j = (close_run(text, j + m, m)? orelse return null) + m;
+            continue;
+        }
+        if j > open_end and text[j]* == c and run_of(text[j..], c) == n and text[j - 1]* != ' ' {
+            after := j + n;
+            if c == '_' and after < text.len and is_word(text[after]*) {
+                j += n;
+                continue;
+            }
+            return Emphasis{ .strong = n == 2, .inner = text[open_end..j], .end = after };
+        }
+        j += 1;
+    }
+    return null;
+};
+
+is_word := proc(c: u8) -> bool {
+    return ascii_letter(c) or c >= '0' and c <= '9' or c >= 0x80;
+};

@@ -1,0 +1,18 @@
+/* The ledger: an account book. Ruled paper, green ink, red for costs. */
+.theme-the-ledger {
+  --b-bg: #f7f8f1; --b-fg: #1e2b22; --b-muted: #5c6a5f; --b-accent: #1f6f43; --b-line: #c9d5c2; --b-code-bg: #eef1e5;
+  --b-head: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --b-red: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-the-ledger { --b-bg: #141a15; --b-fg: #dfe8dc; --b-muted: #98a796; --b-accent: #6fcf97; --b-line: #2c382d; --b-code-bg: #1a221b; --b-red: #ff8a80; }
+}
+.theme-the-ledger .masthead { border-bottom: 3px double var(--b-accent); }
+.theme-the-ledger .masthead .blogname a { color: var(--b-accent); }
+.theme-the-ledger .masthead .blogname::after { content: "Dr. | Cr."; float: right; font-size: .9rem; font-family: var(--b-head); color: var(--b-muted); letter-spacing: .1em; margin-top: 1rem; }
+.theme-the-ledger article { background-image: linear-gradient(transparent calc(1.65em - 1px), var(--b-line) 1px); background-size: 100% 1.65em; }
+.theme-the-ledger table { font-variant-numeric: tabular-nums; }
+.theme-the-ledger td { text-align: right; }
+.theme-the-ledger td:first-child { text-align: left; }
+.theme-the-ledger tr:last-child td { border-bottom: 3px double var(--b-fg); font-weight: 700; }
+.theme-the-ledger strong { color: var(--b-red); }

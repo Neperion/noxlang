@@ -1,0 +1,19 @@
+// Three mistakes for the compiler to find. Fix them one at a time.
+std := import("std.nox");
+using std.prelude;
+
+Account := struct { owner: *str, cents: i64 };
+
+deposit := proc(account: *Account, cents: i64) {
+    account*.cents += cents;
+};
+
+parse_cents := proc(text: *str) -> Result(std.ParseIntError, i64) {
+    return i64.parse(text);
+};
+
+main := proc() {
+    account := Account{ .owner = "Ada"&, .cents = 0 };
+    deposit(account mut&, parse_cents("1250"&));
+    println(f"{account.owner} has {account.cent} cents");
+};

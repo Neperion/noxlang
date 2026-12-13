@@ -1,0 +1,19 @@
+/* Bare metal: a datasheet on blueprint paper. */
+.theme-bare-metal {
+  --b-bg: #f2f7ff; --b-fg: #0d2a4a; --b-muted: #4d6684; --b-accent: #1f5fbf; --b-line: #bcd0ea; --b-code-bg: #e5eefb;
+  --b-head: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+  background-image: linear-gradient(#dde8f7 1px, transparent 1px), linear-gradient(90deg, #dde8f7 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-bare-metal { --b-bg: #0b1d33; --b-fg: #dbe8fb; --b-muted: #8fa8c8; --b-accent: #ffcc66; --b-line: #24446b; --b-code-bg: #0f2742;
+    background-image: linear-gradient(#11294a 1px, transparent 1px), linear-gradient(90deg, #11294a 1px, transparent 1px); }
+}
+.theme-bare-metal .masthead { border-bottom: 2px solid var(--b-fg); }
+.theme-bare-metal .masthead .blogname { text-transform: uppercase; letter-spacing: .12em; font-size: 2.2rem; }
+.theme-bare-metal .masthead.mini .blogname { font-size: 1.4rem; }
+.theme-bare-metal .masthead .tagline::before { content: "REV 0.1 · "; font-family: var(--b-head); font-size: .8rem; color: var(--b-accent); }
+.theme-bare-metal article h1 { text-transform: uppercase; letter-spacing: .05em; font-size: 1.7rem; }
+.theme-bare-metal article h2 { font-size: 1.1rem; text-transform: uppercase; letter-spacing: .06em; border-left: 6px solid var(--b-accent); padding-left: .6rem; }
+.theme-bare-metal .post-list .title { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .03em; }
+.theme-bare-metal pre.code { border: 1px dashed var(--b-accent); }

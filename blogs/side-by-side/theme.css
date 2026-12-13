@@ -1,0 +1,17 @@
+/* Side by side: a lab notebook. Grid paper, number tables. */
+.theme-side-by-side {
+  --b-bg: #ffffff; --b-fg: #18212f; --b-muted: #5b6577; --b-accent: #0b6bcb; --b-line: #d5dce8; --b-code-bg: #f4f7fb;
+  background-image: linear-gradient(#eef2f8 1px, transparent 1px), linear-gradient(90deg, #eef2f8 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-side-by-side { --b-bg: #10151d; --b-fg: #e2e8f2; --b-muted: #97a2b5; --b-accent: #6db3ff; --b-line: #2a3446; --b-code-bg: #171e29;
+    background-image: linear-gradient(#18202c 1px, transparent 1px), linear-gradient(90deg, #18202c 1px, transparent 1px); }
+}
+.theme-side-by-side .masthead .blogname { font-weight: 800; letter-spacing: -.02em; }
+.theme-side-by-side .masthead .blogname a::after { content: " ⇆"; color: var(--b-accent); }
+.theme-side-by-side article h2 { text-transform: uppercase; letter-spacing: .06em; font-size: 1rem; color: var(--b-accent); border-bottom: 2px solid var(--b-accent); padding-bottom: .3rem; }
+.theme-side-by-side table { font-variant-numeric: tabular-nums; background: var(--b-bg); }
+.theme-side-by-side td { text-align: right; }
+.theme-side-by-side td:first-child { text-align: left; font-weight: 600; }
+.theme-side-by-side tr:nth-child(even) td { background: var(--b-code-bg); }

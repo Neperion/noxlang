@@ -1,0 +1,17 @@
+/* Puzzlers: cards, big code, the answer folded away. */
+.theme-puzzlers {
+  --b-bg: #fff8ec; --b-fg: #2a1f3d; --b-muted: #6f6480; --b-accent: #7c3aed; --b-line: #ead9bf; --b-code-bg: #ffffff;
+  --b-head: "Trebuchet MS", "Avenir Next", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-puzzlers { --b-bg: #1d1726; --b-fg: #efe7fb; --b-muted: #b0a3c4; --b-accent: #c4a1ff; --b-line: #3a2f4a; --b-code-bg: #261e33; }
+}
+.theme-puzzlers .masthead { border-bottom: 0; }
+.theme-puzzlers .masthead .blogname { font-weight: 900; }
+.theme-puzzlers .masthead .blogname a::after { content: " ?"; color: #f59e0b; }
+.theme-puzzlers article h1 { font-weight: 900; }
+.theme-puzzlers pre.code { font-size: 1.05rem; border: 0; border-radius: 14px; box-shadow: 0 6px 24px rgba(60, 30, 90, .12); }
+.theme-puzzlers details { margin: 1.2rem 0; padding: .9rem 1.1rem; border: 2px dashed var(--b-accent); border-radius: 14px; }
+.theme-puzzlers details summary { cursor: pointer; font-weight: 800; color: var(--b-accent); }
+.theme-puzzlers details[open] { border-style: solid; }
+.theme-puzzlers .post-list li { background: var(--b-code-bg); border-radius: 12px; padding: .8rem 1rem; box-shadow: 0 3px 12px rgba(60, 30, 90, .08); }

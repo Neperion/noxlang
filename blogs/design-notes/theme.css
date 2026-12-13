@@ -1,0 +1,22 @@
+/* Design notes: a typeset page in the Tufte manner, quotes in the margin. */
+.theme-design-notes {
+  --b-bg: #fffff8; --b-fg: #111111; --b-muted: #5f5f58; --b-accent: #7a3e12; --b-line: #e4e2d6;
+  --b-code-bg: #f6f5ec; --b-font: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", Georgia, serif;
+  --b-head: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-design-notes { --b-bg: #151513; --b-fg: #e6e3d8; --b-muted: #a29e8f; --b-accent: #e0a173; --b-line: #33322c; --b-code-bg: #1d1d1a; }
+}
+.theme-design-notes { font-size: 1.06rem; }
+.theme-design-notes .masthead { border-bottom: 0; }
+.theme-design-notes .masthead .blogname { font-weight: 400; font-style: italic; font-size: 2.8rem; }
+.theme-design-notes article h1 { font-weight: 400; font-style: italic; font-size: 2.4rem; }
+.theme-design-notes article h2 { font-weight: 400; font-style: italic; }
+.theme-design-notes article h3 { font-weight: 400; }
+.theme-design-notes .post-list .title { font-weight: 400; font-style: italic; }
+.theme-design-notes article a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.theme-design-notes blockquote { font-style: italic; }
+@media (min-width: 1200px) {
+  .theme-design-notes .blog-post { grid-template-columns: minmax(0, 40rem) 1fr; }
+  .theme-design-notes article blockquote { float: right; clear: right; width: 15rem; margin: 0 -18rem .8rem 1rem; border: 0; padding: 0; font-size: .85rem; }
+}

@@ -1,0 +1,18 @@
+std := import("std.nox");
+using std.prelude;
+
+// An ordinary procedure...
+is_prime := proc(n: u32) -> bool {
+    for d: in 2..n {
+        if n % d == 0 { return false }
+    }
+    return n >= 2;
+};
+
+assert(is_prime(97) and !is_prime(91));   // ...run by the compiler too: a wrong answer stops the build
+
+main := proc() {
+    for n: u32 in 80..100 {
+        if is_prime(n) { println(f"{n} is prime") }
+    }
+};

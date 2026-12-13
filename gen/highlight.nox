@@ -1,0 +1,752 @@
+// Code blocks to HTML.
+//
+//   try highlight.nox_code(a, out, source);    // ```nox
+//   try highlight.messages(a, out, text);      // ```text and ```output
+//   try highlight.shell(a, out, text);         // ```sh
+//
+// Nox is coloured with the compiler's own lexer (core/compiler/lexer.nox),
+// so the site never disagrees with the language about what a keyword or a
+// literal is. Each token becomes a `<span class="...">`:
+//
+//   kw    control keywords (`if`, `return`, `try`, ...)
+//   kd    declaring keywords (`proc`, `struct`, `mut`, ...)
+//   ty    type names: builtin (`u8`, `usize`, `bool`) or Capitalized
+//   fn    a called procedure; `fn def` a declared one
+//   def   a name being declared (`x :=`, `x: T`, `for c: in`)
+//   fld   a field (`p.x`, `.{ .x = 1 }`)
+//   cst   constants: `true`, `null`, ALL_CAPS names, tags like `.ok`
+//   bi    `import`, `builtin`
+//   self  `this`
+//   num, str, esc (`\n` in a string), ip (`{...}` in an f-string),
+//   lbl   labels, com comments, op operators, pun brackets and commas
+//
+// Text the lexer rejects (an excerpt cut mid-string, say) is written
+// uncoloured.
+std := import("std.nox");
+using std.prelude;
+lexer := import("../core/compiler/lexer.nox");
+
+export { nox_code, messages, shell, escape, foreign, language }
+
+// `text` with `& < > "` escaped, appended to `out`.
+escape := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError) {
+    start: usize = 0;
+    for c: in text, i: in 0.. {
+        entity: *str = ""&;
+        switch c* {
+            '&' do { entity = "&amp;"& }
+            '<' do { entity = "&lt;"& }
+            '>' do { entity = "&gt;"& }
+            '"' do { entity = "&quot;"& }
+            else { continue }
+        }
+        try out.append(a, text[start..i]);
+        try out.append(a, entity);
+        start = i + 1;
+    }
+    try out.append(a, text[start..]);
+    return .ok;
+};
+
+// `text` escaped inside `<span class="{name}">`.
+span := proc(a: Allocator, out: *mut String, name: *str, text: *str) -> Result(AllocError) {
+    try out.print(a, f"<span class=\"{name}\">");
+    try escape(a, out, text);
+    try out.append(a, "</span>"&);
+    return .ok;
+};
+
+// ---- Nox
+
+nox_code := proc(a: Allocator, out: *mut String, source: *str) -> Result(AllocError) {
+    tokens := lexer.tokenize(a, source).ok orelse return escape(a, out, source);
+    // Walk the source line by line; the tokens come in order, so each one
+    // is found by searching its text from where the last one ended.
+    next: usize = 0;                  // the first token not written yet
+    line_no: u32 = 1;
+    with lines := source.split("\n"&) while lines mut&.next()? => line: {
+        if line_no > 1 {
+            try out.append(a, "\n"&);
+        }
+        at: usize = 0;
+        while next < tokens.len and tokens[next]*.line == line_no {
+            n := next;
+            t := tokens[n];
+            next += 1;
+            if t*.kind == .eof {
+                break;
+            }
+            found := line[at..].index_of(t*.text)? orelse break;
+            try gap(a, out, line[at..at + found]);
+            try token(a, out, tokens, n);
+            at += found + t*.text.len;
+        }
+        try gap(a, out, line[at..]);
+        line_no += 1;
+    }
+    return .ok;
+};
+
+// What lies between two tokens: spaces, and maybe a comment to the end of
+// the line.
+gap := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError) {
+    if text.index_of("//"&)? => i: {
+        try escape(a, out, text[0..i]);
+        return span(a, out, "com"&, text[i..]);
+    }
+    return escape(a, out, text);
+};
+
+token := proc(a: Allocator, out: *mut String, tokens: *[]lexer.Token, n: usize) -> Result(AllocError) {
+    t := tokens[n];
+    switch t*.kind {
+        .string, .char, .fstring do { return quoted(a, out, t*.text) }
+        else { }
+    }
+    name := class(tokens, n)? orelse return escape(a, out, t*.text);
+    return span(a, out, name, t*.text);
+};
+
+class := proc(tokens: *[]lexer.Token, n: usize) -> ?*str {
+    t := tokens[n];
+    switch t*.kind {
+        .keyword => k: do { return keyword_class(k.tag_name()) }
+        .ident do { return name_class(tokens, n, t*.text) }
+        .int, .float do { return "num"& }
+        .label, .slabel do { return "lbl"& }
+        .symbol => s: do { return symbol_class(s.tag_name()) }
+        else { return null }
+    }
+};
+
+keyword_class := proc(word: *str) -> *str {
+    for value: in ["true"&, "false"&, "null"&, "undefined"&] {
+        if word.eq(value) {
+            return "cst"&;
+        }
+    }
+    for declaring: in ["proc"&, "struct"&, "union"&, "mut"&, "static"&, "extern"&, "export"&, "using"&, "namespace"&, "volatile"&, "noalias"&, "align"&, "linksection"&] {
+        if word.eq(declaring) {
+            return "kd"&;
+        }
+    }
+    return "kw"&;
+};
+
+symbol_class := proc(text: *str) -> *str {
+    for p: in ["("&, ")"&, "["&, "]"&, "{"&, "}"&, ","&, ";"&, "."&] {
+        if text.eq(p) {
+            return "pun"&;
+        }
+    }
+    return "op"&;
+};
+
+// A name, judged by its spelling and by the tokens around it.
+name_class := proc(tokens: *[]lexer.Token, n: usize, text: *str) -> ?*str {
+    if text.starts_with("@"&) {
+        return null;                    // `@"any name"`
+    }
+    if is_constant_name(text) {
+        return "cst"&;
+    }
+    if is_type_name(text) {
+        return "ty"&;
+    }
+    if text.eq("this"&) {
+        return "self"&;
+    }
+    after_dot := n > 0 and is_symbol(tokens, n - 1, "."&);
+    if is_symbol(tokens, n + 1, ":"&) {
+        if is_symbol(tokens, n + 2, "="&) and is_keyword(tokens, n + 3, "proc"&) {
+            return "fn def"&;
+        }
+        if !after_dot {
+            return "def"&;
+        }
+    }
+    if !after_dot and (text.eq("import"&) or text.eq("builtin"&)) {
+        return "bi"&;
+    }
+    if is_symbol(tokens, n + 1, "("&) {
+        return "fn"&;
+    }
+    if after_dot {
+        if n > 1 and ends_value(tokens[n - 2]) {
+            return "fld"&;              // `p.x`, `p*.x`
+        }
+        if is_symbol(tokens, n + 1, "="&) {
+            return "fld"&;              // `.{ .x = 1 }`
+        }
+        return "cst"&;                  // `.ok`, `.{ .text = s }` tags
+    }
+    return null;
+};
+
+is_symbol := proc(tokens: *[]lexer.Token, n: usize, text: *str) -> bool {
+    if n >= tokens.len {
+        return false;
+    }
+    if tokens[n]*.kind.symbol => s: {
+        return s.tag_name().eq(text);
+    }
+    return false;
+};
+
+is_keyword := proc(tokens: *[]lexer.Token, n: usize, text: *str) -> bool {
+    if n >= tokens.len {
+        return false;
+    }
+    if tokens[n]*.kind.keyword => k: {
+        return k.tag_name().eq(text);
+    }
+    return false;
+};
+
+// Whether `t` can end an expression, so that a `.name` after it is a field
+// and not a tag.
+ends_value := proc(t: *lexer.Token) -> bool {
+    switch t*.kind {
+        .ident, .int, .float, .string, .char, .fstring do { return true }
+        .symbol => s: do {
+            for p: in [")"&, "]"&, "*"&, "?"&, "&"&] {
+                if s.tag_name().eq(p) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        else { return false }
+    }
+};
+
+// Builtin types (`i32`, `u8`, `usize`, `f64`, `bool`, ...) and names that
+// start with a capital letter, which Nox's style keeps for types.
+is_type_name := proc(name: *str) -> bool {
+    if name.len == 0 {
+        return false;
+    }
+    first := name[0]*;
+    if first >= 'A' and first <= 'Z' {
+        return true;
+    }
+    if (first == 'i' or first == 'u' or first == 'f') and name.len > 1 {
+        if name[1..].eq("size"&) {
+            return first != 'f';
+        }
+        all_digits := true;
+        for c: in name[1..] {
+            if c* < '0' or c* > '9' {
+                all_digits = false;
+            }
+        }
+        if all_digits {
+            return true;
+        }
+    }
+    for builtin_name: in ["bool"&, "str"&, "int"&, "float"&, "type"&, "void"&, "anytype"&, "namespace"&] {
+        if name.eq(builtin_name) {
+            return true;
+        }
+    }
+    return false;
+};
+
+// `MAX_LEN`, `KEYWORDS`: two or more characters, capitals, digits and `_`,
+// with at least one letter.
+is_constant_name := proc(name: *str) -> bool {
+    if name.len < 2 {
+        return false;
+    }
+    letters := false;
+    for c: in name {
+        if c* >= 'A' and c* <= 'Z' {
+            letters = true;
+        } else if !(c* == '_' or c* >= '0' and c* <= '9') {
+            return false;
+        }
+    }
+    return letters;
+};
+
+// A string, character or f-string literal: escapes stand out, and an
+// f-string's `{expr#spec}` is coloured as code.
+quoted := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError) {
+    if text.starts_with("`"&) {
+        return span(a, out, "str"&, text);      // raw: no escapes
+    }
+    f := text.starts_with("f"&);
+    try out.append(a, "<span class=\"str\">"&);
+    start: usize = 0;                   // the first byte not written yet
+    i: usize = 2 if f else 1;
+    while i < text.len {
+        c := text[i]*;
+        if c == '\\' and i + 1 < text.len {
+            end := escape_end(text, i);
+            try escape(a, out, text[start..i]);
+            try span(a, out, "esc"&, text[i..end]);
+            start = end;
+            i = end;
+        } else if f and c == '{' and i + 1 < text.len and text[i + 1]* == '{' {
+            i += 2;                     // `{{` is a brace
+        } else if f and c == '{' {
+            close := interpolation_end(text, i)? orelse break;
+            try escape(a, out, text[start..i]);
+            try out.append(a, "</span>"&);
+            try interpolation(a, out, text[i + 1..close]);
+            try out.append(a, "<span class=\"str\">"&);
+            start = close + 1;
+            i = close + 1;
+        } else {
+            i += 1;
+        }
+    }
+    try escape(a, out, text[start..]);
+    try out.append(a, "</span>"&);
+    return .ok;
+};
+
+// Past the escape at text[i] (`\n`, `\x41`, `\u{1F600}`).
+escape_end := proc(text: *str, i: usize) -> usize {
+    kind := text[i + 1]*;
+    if kind == 'x' {
+        return min(i + 4, text.len);
+    }
+    if kind == 'u' {
+        close := text[i..].index_of_scalar('}')? orelse return i + 2;
+        return i + close + 1;
+    }
+    return i + 2;
+};
+
+min := proc(x: usize, y: usize) -> usize {
+    return x if x < y else y;
+};
+
+// The `}` that closes the `{` at text[open], skipping strings inside.
+interpolation_end := proc(text: *str, open: usize) -> ?usize {
+    depth: usize = 0;
+    j := open;
+    while j < text.len {
+        c := text[j]*;
+        if c == '"' or c == '\'' {
+            j += 1;
+            while j < text.len and text[j]* != c {
+                j += 2 if text[j]* == '\\' else 1;
+            }
+        } else if c == '{' {
+            depth += 1;
+        } else if c == '}' {
+            depth -= 1;
+            if depth == 0 {
+                return j;
+            }
+        }
+        j += 1;
+    }
+    return null;
+};
+
+// `{expr#spec}` without its braces.
+interpolation := proc(a: Allocator, out: *mut String, inner: *str) -> Result(AllocError) {
+    try span(a, out, "ip"&, "{"&);
+    expr := inner;
+    spec: *str = ""&;
+    if inner.last_index_of_scalar('#')? => h: {
+        expr = inner[0..h];
+        spec = inner[h..];
+    }
+    try nox_code(a, out, expr);
+    if spec.len > 0 {
+        try span(a, out, "ip"&, spec);
+    }
+    try span(a, out, "ip"&, "}"&);
+    return .ok;
+};
+
+// ---- compiler and program output
+
+// `text` and `output` blocks: the heads of `error:`, `warning:`, `note:`
+// and `panic:` lines, trace lines, carets, and the source line a caret
+// points into (coloured as Nox). Other text is left as it is.
+messages := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError) {
+    lines: List(*str) = .{ };
+    with it := text.split("\n"&) while it mut&.next()? => l: {
+        try lines mut&.append(a, l);
+    }
+    for line: in lines.elems, i: in 0.. {
+        if i > 0 {
+            try out.append(a, "\n"&);
+        }
+        l := line*;
+        if is_caret(l) {
+            try span(a, out, "dc"&, l);
+            continue;
+        }
+        if i + 1 < lines.elems.len and is_caret(lines.elems[i + 1]*) {
+            try nox_code(a, out, l);
+            continue;
+        }
+        body := l.trim_start(" "&);
+        try escape(a, out, l[0..l.len - body.len]);
+        if try headed(a, out, body, "error return trace:"&, "de"&) {
+            continue;
+        }
+        if try headed(a, out, body, "error:"&, "de"&) {
+            continue;
+        }
+        if try headed(a, out, body, "panic:"&, "de"&) {
+            continue;
+        }
+        if try headed(a, out, body, "check failed"&, "de"&) {
+            continue;
+        }
+        if try headed(a, out, body, "warning:"&, "dw"&) {
+            continue;
+        }
+        if try headed(a, out, body, "note:"&, "dn"&) {
+            continue;
+        }
+        if try headed(a, out, body, "help:"&, "dn"&) {
+            continue;
+        }
+        if body.starts_with("at "&) and body.index_of_scalar(':') != null {
+            try span(a, out, "dm"&, "at "&);
+            try span(a, out, "loc"&, body[3..]);
+            continue;
+        }
+        if body.starts_with("test "&) {
+            if body.index_of(" ... "&)? => dots: {
+                try escape(a, out, body[0..dots + 5]);
+                verdict := body[dots + 5..];
+                good := verdict.starts_with("ok"&) or verdict.starts_with("PASS"&);
+                try span(a, out, "dok"& if good else "de"&, verdict);
+                continue;
+            }
+        }
+        try escape(a, out, body);
+    }
+    return .ok;
+};
+
+// A line of `^` and `~` under a quoted source line.
+is_caret := proc(line: *str) -> bool {
+    marks := false;
+    for c: in line {
+        switch c* {
+            '^', '~' do { marks = true }
+            ' ' do { }
+            else { return false }
+        }
+    }
+    return marks;
+};
+
+// `body` starting with `head`: the head coloured, then the rest with its
+// `code spans` coloured as Nox. False (nothing written) otherwise.
+headed := proc(a: Allocator, out: *mut String, body: *str, head: *str, name: *str) -> Result(AllocError, bool) {
+    if !body.starts_with(head) {
+        return false;
+    }
+    try span(a, out, name, head);
+    in_code := false;                   // between backticks
+    with parts := body[head.len..].split("`"&) while parts mut&.next()? => part: {
+        if in_code {
+            try out.append(a, "<span class=\"dq\">`"&);
+            try nox_code(a, out, part);
+            try out.append(a, "`</span>"&);
+        } else {
+            try escape(a, out, part);
+        }
+        in_code = !in_code;
+    }
+    return true;
+};
+
+// ---- shell
+
+// `sh` blocks: comments, the command word, options and quoted words.
+shell := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError) {
+    continued := false;                 // the line before ended with `\`
+    first_line := true;
+    // With `$ ` prompts, the other lines are the commands' output.
+    prompts := text.starts_with("$ "&) or text.contains("\n$ "&);
+    with lines := text.split("\n"&) while lines mut&.next()? => line: {
+        if !first_line {
+            try out.append(a, "\n"&);
+        }
+        first_line = false;
+        if prompts and !continued and !line.starts_with("$ "&) {
+            try span(a, out, "dm"&, line);
+        } else {
+            try shell_line(a, out, line, !continued);
+        }
+        continued = line.trim_end(" "&).ends_with("\\"&);
+    }
+    return .ok;
+};
+
+shell_line := proc(a: Allocator, out: *mut String, line: *str, command_first: bool) -> Result(AllocError) {
+    want_command := command_first;
+    i: usize = 0;
+    while i < line.len {
+        c := line[i]*;
+        if c == ' ' {
+            try out.append(a, " "&);
+            i += 1;
+            continue;
+        }
+        if c == '#' {
+            return span(a, out, "com"&, line[i..]);
+        }
+        end := i;
+        if c == '"' or c == '\'' {
+            end += 1;
+            while end < line.len and line[end]* != c {
+                end += 1;
+            }
+            end = min(end + 1, line.len);
+            try span(a, out, "str"&, line[i..end]);
+        } else {
+            while end < line.len and line[end]* != ' ' {
+                end += 1;
+            }
+            word := line[i..end];
+            if word.eq("$"&) {
+                try span(a, out, "dm"&, word);
+            } else if want_command {
+                try span(a, out, "fn"&, word);
+                want_command = false;
+            } else if word.starts_with("-"&) {
+                try span(a, out, "kd"&, word);
+            } else if word.eq("|"&) or word.eq("&&"&) or word.eq(";"&) {
+                try span(a, out, "op"&, word);
+                want_command = true;
+            } else {
+                try escape(a, out, word);
+            }
+        }
+        i = end;
+    }
+    return .ok;
+};
+
+// ---- other languages
+
+// What colours a C-like language: its keywords (control, then declaring),
+// its builtin type names and constants, and its comment and string forms.
+Lang := struct {
+    control: *str,                 // space-separated words
+    declaring: *str,
+    types: *str,
+    constants: *str,
+    block_comments: bool = true,   // `/* */`
+    directives: bool = false,      // C's `#include` lines
+    attributes: bool = false,      // Rust's `#[derive(...)]`
+    lifetimes: bool = false,       // Rust's `'a`
+    macros: bool = false,          // Rust's `println!`
+    builtins: bool = false,        // Zig's `@import`
+    raw_backquote: bool = false,   // Go's and JavaScript's `...`
+    t_types: bool = false,         // C's `size_t`, `uint8_t`
+};
+
+C_CONTROL := "if else for while do switch case default break continue return goto sizeof";
+C_DECLARING := "struct union enum typedef static const extern inline volatile register unsigned signed auto restrict";
+C_TYPES := "int char short long float double void bool _Bool FILE";
+C_CONSTANTS := "true false NULL EOF";
+
+CPP_CONTROL := "if else for while do switch case default break continue return goto sizeof try catch throw new delete co_await co_return co_yield static_cast dynamic_cast reinterpret_cast const_cast";
+CPP_DECLARING := "struct union enum class typedef static const extern inline volatile unsigned signed auto template typename namespace using public private protected virtual override final constexpr consteval noexcept explicit friend mutable operator concept requires decltype";
+CPP_TYPES := "int char short long float double void bool string string_view vector optional variant span unique_ptr shared_ptr exception runtime_error ostream";
+CPP_CONSTANTS := "true false nullptr NULL this";
+
+RUST_CONTROL := "if else match for while loop in break continue return as where move async await unsafe";
+RUST_DECLARING := "fn let mut struct enum impl trait pub use mod const static type dyn ref crate super extern";
+RUST_TYPES := "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str";
+RUST_CONSTANTS := "true false None Some Ok Err self";
+
+ZIG_CONTROL := "if else for while switch return try catch orelse break continue defer errdefer unreachable and or comptime inline";
+ZIG_DECLARING := "const var fn pub struct enum union error extern export packed opaque test";
+ZIG_TYPES := "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f16 f32 f64 f128 bool void type anytype anyerror noreturn comptime_int";
+ZIG_CONSTANTS := "true false null undefined";
+
+GO_CONTROL := "if else for range switch case default break continue return go defer select goto fallthrough";
+GO_DECLARING := "func var const type struct interface map chan package import";
+GO_TYPES := "int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr float32 float64 string byte rune bool error any";
+GO_CONSTANTS := "true false nil iota";
+
+JS_CONTROL := "if else for while do switch case default break continue return new try catch finally throw await of in typeof instanceof";
+JS_DECLARING := "function const let var class extends import export from static async";
+JS_TYPES := "";
+JS_CONSTANTS := "true false null undefined this";
+
+// The colours of the language a block names, or null.
+language := proc(name: *str) -> ?Lang {
+    if name.eq("c"&) {
+        return Lang{ .control = C_CONTROL&, .declaring = C_DECLARING&, .types = C_TYPES&, .constants = C_CONSTANTS&, .directives = true, .t_types = true };
+    }
+    if name.eq("cpp"&) or name.eq("c++"&) {
+        return Lang{ .control = CPP_CONTROL&, .declaring = CPP_DECLARING&, .types = CPP_TYPES&, .constants = CPP_CONSTANTS&, .directives = true, .t_types = true };
+    }
+    if name.eq("rust"&) {
+        return Lang{ .control = RUST_CONTROL&, .declaring = RUST_DECLARING&, .types = RUST_TYPES&, .constants = RUST_CONSTANTS&, .attributes = true, .lifetimes = true, .macros = true };
+    }
+    if name.eq("zig"&) {
+        return Lang{ .control = ZIG_CONTROL&, .declaring = ZIG_DECLARING&, .types = ZIG_TYPES&, .constants = ZIG_CONSTANTS&, .block_comments = false, .builtins = true };
+    }
+    if name.eq("go"&) {
+        return Lang{ .control = GO_CONTROL&, .declaring = GO_DECLARING&, .types = GO_TYPES&, .constants = GO_CONSTANTS&, .raw_backquote = true };
+    }
+    if name.eq("js"&) or name.eq("javascript"&) {
+        return Lang{ .control = JS_CONTROL&, .declaring = JS_DECLARING&, .types = JS_TYPES&, .constants = JS_CONSTANTS&, .raw_backquote = true };
+    }
+    return null;
+};
+
+is_word_start := proc(c: u8) -> bool {
+    return c >= 'a' and c <= 'z' or c >= 'A' and c <= 'Z' or c == '_';
+};
+
+is_word_char := proc(c: u8) -> bool {
+    return is_word_start(c) or c >= '0' and c <= '9';
+};
+
+listed := proc(words: *str, word: *str) -> bool {
+    with each := words.tokenize(" "&) while each mut&.next()? => w: {
+        if w.eq(word) {
+            return true;
+        }
+    }
+    return false;
+};
+
+// Where a quoted literal that starts at `i` with `quote` ends (after its
+// closing quote, or at the end of the line), skipping `\` escapes.
+quote_end := proc(text: *str, i: usize, quote: u8, escapes: bool) -> usize {
+    end := i + 1;
+    while end < text.len and text[end]* != quote {
+        if text[end]* == '\n' and quote != '`' {
+            return end;
+        }
+        if escapes and text[end]* == '\\' {
+            end += 1;
+        }
+        end += 1;
+    }
+    return min(end + 1, text.len);
+};
+
+// A block of C, C++, Rust, Zig, Go or JavaScript, coloured with the same
+// classes as Nox: false (nothing written) for another language.
+foreign := proc(a: Allocator, out: *mut String, name: *str, text: *str) -> Result(AllocError, bool) {
+    lang := language(name)? orelse return false;
+    line_start := true;                 // only spaces since the last line break
+    i: usize = 0;
+    while i < text.len {
+        c := text[i]*;
+        rest := text[i..];
+        if c == '\n' or c == ' ' or c == '\t' {
+            try escape(a, out, text[i..i + 1]);
+            if c == '\n' {
+                line_start = true;
+            }
+            i += 1;
+            continue;
+        }
+        at_start := line_start;
+        line_start = false;
+        end := i + 1;
+        if rest.starts_with("//"&) or lang.builtins and rest.starts_with("\\\\"&) {
+            while end < text.len and text[end]* != '\n' {
+                end += 1;
+            }
+            try span(a, out, "str"& if c == '\\' else "com"&, text[i..end]);
+        } else if lang.block_comments and rest.starts_with("/*"&) {
+            end = (rest[2..].index_of("*/"&)? orelse rest.len - 4) + i + 4;
+            try span(a, out, "com"&, text[i..min(end, text.len)]);
+            end = min(end, text.len);
+        } else if lang.directives and at_start and c == '#' {
+            while end < text.len and is_word_char(text[end]*) {
+                end += 1;
+            }
+            try span(a, out, "kd"&, text[i..end]);
+            // `<stdio.h>` after `#include`
+            j := end;
+            while j < text.len and text[j]* == ' ' {
+                j += 1;
+            }
+            if j < text.len and text[j]* == '<' {
+                try escape(a, out, text[end..j]);
+                end = j;
+                while end < text.len and text[end]* != '>' and text[end]* != '\n' {
+                    end += 1;
+                }
+                end = min(end + 1, text.len);
+                try span(a, out, "str"&, text[j..end]);
+            }
+        } else if lang.attributes and (rest.starts_with("#["&) or rest.starts_with("#!["&)) {
+            while end < text.len and text[end]* != ']' and text[end]* != '\n' {
+                end += 1;
+            }
+            end = min(end + 1, text.len);
+            try span(a, out, "bi"&, text[i..end]);
+        } else if c == '"' {
+            end = quote_end(text, i, '"', true);
+            try span(a, out, "str"&, text[i..end]);
+        } else if c == '`' and lang.raw_backquote {
+            end = quote_end(text, i, '`', false);
+            try span(a, out, "str"&, text[i..end]);
+        } else if c == '\'' {
+            // a character, or Rust's lifetime `'a`
+            char_end := quote_end(text, i, '\'', true);
+            if lang.lifetimes and !(i + 2 < text.len and (text[i + 1]* == '\\' or text[i + 2]* == '\'')) {
+                while end < text.len and is_word_char(text[end]*) {
+                    end += 1;
+                }
+                try span(a, out, "lbl"&, text[i..end]);
+            } else {
+                end = char_end;
+                try span(a, out, "str"&, text[i..end]);
+            }
+        } else if c >= '0' and c <= '9' {
+            while end < text.len and (is_word_char(text[end]*) or text[end]* == '.' and !text[end..].starts_with(".."&)) {
+                end += 1;
+            }
+            try span(a, out, "num"&, text[i..end]);
+        } else if c == '@' and lang.builtins and end < text.len and is_word_start(text[end]*) {
+            while end < text.len and is_word_char(text[end]*) {
+                end += 1;
+            }
+            try span(a, out, "bi"&, text[i..end]);
+        } else if is_word_start(c) {
+            while end < text.len and is_word_char(text[end]*) {
+                end += 1;
+            }
+            word := text[i..end];
+            if lang.macros and end < text.len and text[end]* == '!' and !text[end..].starts_with("!="&) {
+                end += 1;
+                try span(a, out, "fn"&, text[i..end]);
+            } else if listed(lang.control, word) {
+                try span(a, out, "kw"&, word);
+            } else if listed(lang.declaring, word) {
+                try span(a, out, "kd"&, word);
+            } else if listed(lang.constants, word) {
+                try span(a, out, "cst"&, word);
+            } else if listed(lang.types, word) or lang.t_types and word.ends_with("_t"&) or word[0]* >= 'A' and word[0]* <= 'Z' and !is_constant_name(word) {
+                try span(a, out, "ty"&, word);
+            } else if is_constant_name(word) {
+                try span(a, out, "cst"&, word);
+            } else if end < text.len and text[end]* == '(' {
+                try span(a, out, "fn"&, word);
+            } else {
+                try escape(a, out, word);
+            }
+        } else if c == '(' or c == ')' or c == '[' or c == ']' or c == '{' or c == '}' or c == ',' or c == ';' or c == '.' {
+            try span(a, out, "pun"&, text[i..end]);
+        } else {
+            try span(a, out, "op"&, text[i..end]);
+        }
+        i = end;
+    }
+    return true;
+};

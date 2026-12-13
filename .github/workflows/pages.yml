@@ -1,0 +1,59 @@
+# Builds the site from this repository and the core repository's docs, and
+# publishes it on GitHub Pages. Runs on every push here, every day (to pick
+# up changes to the docs in the core repository), and by hand.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [docs-changed]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Neperion/nox
+          path: core
+      - name: Build the compiler from its seed
+        run: sh core/bootstrap/build.sh --from seed
+      - name: Install the Arm toolchain (bare-metal examples) and the WASI one (playground)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi clang lld wasi-libc libclang-rt-18-dev-wasm32
+      - name: Check the examples of the site's own pages and posts
+        run: core/bin/nox run gen/check.nox -O safe -- --nox core/bin/nox --www .
+      - name: Generate the site
+        run: core/bin/nox run gen/site.nox -O safe -- --core core --out _site --repo https://github.com/Neperion/nox
+      - name: Build the playground (the compiler as WebAssembly, its library and C headers)
+        run: |
+          core/bin/nox build core/compiler/nox.nox --target wasm32-wasi -O small -o _site/play/nox.wasm
+          sh gen/play-bundle.sh core _site/play/lib.txt
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

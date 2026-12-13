@@ -1,0 +1,15 @@
+/* Coming from...: a textbook handout, two-column phrase tables. */
+.theme-coming-from {
+  --b-bg: #ffffff; --b-fg: #222222; --b-muted: #666666; --b-accent: #c2410c; --b-line: #e6e1dc; --b-code-bg: #faf6f2;
+  --b-font: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  border-left: 10px solid var(--b-accent);
+}
+@media (prefers-color-scheme: dark) {
+  .theme-coming-from { --b-bg: #17130f; --b-fg: #eee7df; --b-muted: #a99f94; --b-accent: #fb923c; --b-line: #382f27; --b-code-bg: #201a14; }
+}
+.theme-coming-from .masthead .blogname { font-weight: 800; }
+.theme-coming-from .masthead .blogname a::after { content: " → Nox"; color: var(--b-accent); }
+.theme-coming-from article h2 { background: var(--b-accent); color: var(--b-bg); display: inline-block; padding: .15rem .6rem; font-size: 1.1rem; }
+.theme-coming-from table { width: 100%; }
+.theme-coming-from th { background: var(--b-accent); color: var(--b-bg); }
+.theme-coming-from td { width: 50%; }

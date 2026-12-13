@@ -1,0 +1,14 @@
+/* Devlog: a compact changelog with a timeline. */
+.theme-devlog {
+  --b-bg: #f8fafc; --b-fg: #0f172a; --b-muted: #64748b; --b-accent: #e11d48; --b-line: #e2e8f0; --b-code-bg: #f1f5f9;
+  font-size: .96rem;
+}
+@media (prefers-color-scheme: dark) {
+  .theme-devlog { --b-bg: #0b1120; --b-fg: #e2e8f0; --b-muted: #94a3b8; --b-accent: #fb7185; --b-line: #1e293b; --b-code-bg: #111a2e; }
+}
+.theme-devlog .masthead .blogname { font-weight: 800; letter-spacing: -.02em; }
+.theme-devlog .masthead .blogname a::before { content: "● "; color: var(--b-accent); }
+.theme-devlog article h2 { position: relative; padding-left: 1.2rem; border-left: 2px solid var(--b-line); font-size: 1.2rem; }
+.theme-devlog article h2::before { content: ""; position: absolute; left: -7px; top: .45rem; width: 12px; height: 12px; border-radius: 50%; background: var(--b-accent); }
+.theme-devlog .post-list { border-left: 2px solid var(--b-line); padding-left: 1.2rem; }
+.theme-devlog .post-list time { display: block; margin: 0; font-family: var(--mono); }

@@ -1,0 +1,108 @@
+// What gen/site.nox needs for the blogs: the front matter of a post or of
+// a blog's blog.md, dates written for people, and text for Atom feeds.
+//
+//   ---
+//   date: 2026-12-12
+//   summary: One line for the blog's index and its feed.
+//   reply: Title | Author | Year | https://...      (Counterpoint; repeatable)
+//   was: docs/blog/bits/endianness.md               (where a moved post was)
+//   ---
+//   # The title
+//
+// blog.md has `title:` and `tagline:`, and its body is the blog's About.
+std := import("std.nox");
+using std.prelude;
+
+export { Meta, Reply, front_matter, long_date, xml_escape }
+
+Reply := struct { title: *str, author: *str, year: *str, url: *str };
+
+Meta := struct {
+    title: *str = ""&,
+    tagline: *str = ""&,
+    date: *str = ""&,           // YYYY-MM-DD
+    summary: *str = ""&,
+    was: *str = ""&,
+    replies: List(Reply) = .{ },
+    body: *str = ""&,           // the text after the front matter
+};
+
+// `---` lines around `key: value` lines at the top of `text`; a file
+// without them is all body.
+front_matter := proc(a: Allocator, text: *str) -> Result(AllocError, Meta) {
+    meta: Meta = .{ .body = text };
+    if !text.starts_with("---\n"&) {
+        return meta;
+    }
+    rest := text[4..];
+    end := rest.index_of("\n---\n"&)? orelse return meta;
+    meta.body = rest[end + 5..];
+    with lines := rest[0..end].split("\n"&) while lines mut&.next()? => line: {
+        colon := line.index_of(": "&)? orelse continue;
+        key := line[0..colon];
+        value := line[colon + 2..].trim(" "&);
+        if key.eq("title"&) {
+            meta.title = value;
+        } else if key.eq("tagline"&) {
+            meta.tagline = value;
+        } else if key.eq("date"&) {
+            meta.date = value;
+        } else if key.eq("summary"&) {
+            meta.summary = value;
+        } else if key.eq("was"&) {
+            meta.was = value;
+        } else if key.eq("reply"&) {
+            try meta.replies mut&.append(a, try reply(a, value));
+        }
+    }
+    return meta;
+};
+
+// `Title | Author | Year | URL`
+reply := proc(a: Allocator, value: *str) -> Result(AllocError, Reply) {
+    parts: List(*str) = .{ };
+    with it := value.split("|"&) while it mut&.next()? => part: {
+        try parts mut&.append(a, part.trim(" "&));
+    }
+    while parts.elems.len < 4 {
+        try parts mut&.append(a, ""&);
+    }
+    p := parts.elems;
+    return Reply{ .title = p[0]*, .author = p[1]*, .year = p[2]*, .url = p[3]* };
+};
+
+MONTHS := ["January"&, "February"&, "March"&, "April"&, "May"&, "June"&, "July"&, "August"&, "September"&, "October"&, "November"&, "December"&];
+
+// `2026-12-05` as "5 December 2026"; anything else as it is.
+long_date := proc(a: Allocator, date: *str) -> Result(AllocError, *str) {
+    if date.len != 10 {
+        return date;
+    }
+    month := usize.from(date[5]* - '0') * 10 + usize.from(date[6]* - '0');
+    if month < 1 or month > 12 {
+        return date;
+    }
+    day := date[9..10] if date[8]* == '0' else date[8..10];
+    return try f"{day} {MONTHS[month - 1]} {date[0..4]}".allocate(a);
+};
+
+// `text` with `& < > "` as entities, for HTML and XML alike.
+xml_escape := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
+    out: String = .{ };
+    start: usize = 0;
+    for c: in text, i: in 0.. {
+        entity: *str = ""&;
+        switch c* {
+            '&' do { entity = "&amp;"& }
+            '<' do { entity = "&lt;"& }
+            '>' do { entity = "&gt;"& }
+            '"' do { entity = "&quot;"& }
+            else { continue }
+        }
+        try out mut&.append(a, text[start..i]);
+        try out mut&.append(a, entity);
+        start = i + 1;
+    }
+    try out mut&.append(a, text[start..]);
+    return out&.as_str();
+};
