@@ -276,7 +276,7 @@ Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     if page*.src.len == 0 { return .ok }       // made by write_blog
     text := page*.text if page*.blog != null else try fs.read_file(this*.s, a, page*.src);
     doc := markdown.Doc.new(a, .{ .ctx = usize.from(this), .rewrite = rewrite& });
-    // the examples of these pages are compiled by tests (core's tests/run.py,
+    // the examples of these pages are compiled by tests (core's tests/run.nox,
     // gen/check.nox), so every Nox block but a fragment opens in the playground
     if page*.blog != null or page*.section.len == 0 or page*.section.eq("book"&) or page*.section.eq("learn"&) or page*.section.eq("blog"&) {
         doc.play = .tested;

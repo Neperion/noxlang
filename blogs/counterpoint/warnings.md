@@ -143,4 +143,4 @@ legitimate reasons run out, promote it.
 **Sources**
 
 - Jimmy Hartzell, [Warnings and Linter Errors: The Awkward Middle Children](https://www.thecodedmessage.com/posts/warnings/), *The Coded Message*, 2022.
-- Nox: [tooling reference](../../reference/tooling.md) (Building: warnings; Formatting), [`tests/warnings/`](../../../tests/warnings), [`tests/run.py`](../../../tests/run.py).
+- Nox: [tooling reference](../../reference/tooling.md) (Building: warnings; Formatting), [`tests/warnings/`](../../../tests/warnings), [`tests/run.nox`](../../../tests/run.nox).
