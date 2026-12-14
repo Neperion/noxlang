@@ -112,7 +112,7 @@ main := proc() {
         print(f"{c#c}");
     }
     println("");
-    for i: in ..3 by -1 {
+    for i: in 0..3 by -1 {
         print(f"{i}... ");
     }
     println("liftoff");
