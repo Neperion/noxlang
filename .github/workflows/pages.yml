@@ -30,6 +30,11 @@ jobs:
         with:
           repository: Neperion/nox
           path: core
+          # (while Neperion/nox is private, a read-only token for it in the
+          # secret CORE_TOKEN; once it is public, none is needed)
+          token: ${{ secrets.CORE_TOKEN || github.token }}
+      - id: pages
+        uses: actions/configure-pages@v5
       - name: Build the compiler from its seed
         run: sh core/bootstrap/build.sh --from seed
       - name: Install the Arm toolchain (bare-metal examples) and the WASI one (playground)
@@ -39,7 +44,7 @@ jobs:
       - name: Check the examples of the site's own pages and posts
         run: core/bin/nox run gen/check.nox -O safe -- --nox core/bin/nox --www .
       - name: Generate the site
-        run: core/bin/nox run gen/site.nox -O safe -- --core core --out _site --repo https://github.com/Neperion/nox
+        run: core/bin/nox run gen/site.nox -O safe -- --core core --out _site --repo https://github.com/Neperion/nox --base "${{ steps.pages.outputs.base_url }}"
       - name: Build the playground (the compiler as WebAssembly, its library and C headers)
         run: |
           core/bin/nox build core/compiler/nox.nox --target wasm32-wasi -O small -o _site/play/nox.wasm

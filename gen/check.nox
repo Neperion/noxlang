@@ -69,6 +69,12 @@ main := proc() -> Result(Error) {
             std.os.exit(2);
         }
     }
+    // The examples run in a temporary directory, so a relative --nox
+    // (core/bin/nox) is made absolute first.
+    if nox.contains("/"&) and !nox.starts_with("/"&) {
+        here: [std.os.path_max + 1]u8;
+        nox = try f"{try std.os.current_dir(here mut&)}/{nox}".allocate(a);
+    }
     tmp := try fs.TempDir.create(s, a, "noxlang-check-"&);
     defer tmp mut&.drop(s, a);
     checker := Checker{ .a = a, .s = s, .nox = nox, .tmp = tmp.path };
