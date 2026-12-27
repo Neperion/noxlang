@@ -1,0 +1,80 @@
+// The lessons of the guided tour (tour/ on the site), from lessons/: a file
+// for each, `NN-name.md`, in the order of their numbers. After the front
+// matter (blog.nox: `title:`, `summary:`) a lesson has its text, then what
+// it starts from, the exercise done, and what that prints:
+//
+//   <!-- start -->
+//   ```nox
+//   ...
+//   ```
+//
+//   <!-- solution -->
+//   ```nox
+//   ...
+//   ```
+//
+//   ```output
+//   ...
+//   ```
+//
+// A lesson without a solution has no exercise, and one whose solution has
+// no output is done when its tests pass. gen/site.nox makes the pages,
+// static/play/ runs them, and gen/check.nox checks that each exercise is
+// still to do at the start and done by its solution.
+std := import("std.nox");
+using std.prelude;
+blogs := import("blog.nox");
+fs := std.fs;
+Stream := std.Stream;
+
+export { Lesson, read, parse }
+
+Lesson := struct {
+    file: *str,                 // its path
+    name: *str = ""&,           // `04-text.md` is "text"
+    meta: blogs.Meta = .{ },
+    text: *str = ""&,           // Markdown, up to `<!-- start -->`
+    start: *str = ""&,          // the program to begin with
+    solution: ?*str = null,
+    output: ?*str = null,       // what the solution prints
+};
+
+// The lessons in `dir`, in order; none if there is no such folder.
+read := proc(s: Stream, a: Allocator, dir: *str) -> Result(Error, *[]Lesson) {
+    list: List(Lesson) = .{ };
+    if !fs.exists(s, dir) { return list.elems }
+    walker := try fs.walk(s, a, dir);
+    defer walker mut&.drop(s);
+    while (try walker mut&.next(s))? => entry: {
+        if entry.kind != .file or !entry.path.ends_with(".md"&) { continue }
+        path := try (*str).parse(try a.dupe(entry.path));
+        text := try (*str).parse(try fs.read_file(s, a, path));
+        try list mut&.append(a, try parse(a, path, text));
+    }
+    std.sort.sort_by(list.elems, proc(x: Lesson, y: Lesson) -> bool {
+        return x.file.order(y.file) == .less;
+    });
+    return list.elems;
+};
+
+parse := proc(a: Allocator, path: *str, text: *str) -> Result(AllocError, Lesson) {
+    file := path.part((path.last_index_of("/"&)? orelse 0) + 1, path.len);
+    dash := file.index_of("-"&)? orelse 0;
+    meta := try blogs.front_matter(a, text);
+    lesson := Lesson{ .file = path, .name = file.part(dash + 1, file.len - ".md"&.len), .meta = meta };
+    cut := meta.body.index_of("<!-- start -->"&)? orelse meta.body.len;
+    lesson.text = meta.body.part(0, cut);
+    programs := meta.body.part(cut, meta.body.len);
+    lesson.start = block_after(programs, "<!-- start -->\n```nox\n"&)? orelse ""&;
+    lesson.solution = block_after(programs, "<!-- solution -->\n```nox\n"&);
+    lesson.output = block_after(programs, "\n```output\n"&);
+    return lesson;
+};
+
+// The lines from the end of `mark` up to the closing fence.
+block_after := proc(text: *str, mark: *str) -> ?*str {
+    from := (text.index_of(mark)? orelse return null) + mark.len;
+    rest := text.part(from, text.len);
+    end := rest.index_of("\n```"&)? orelse return null;
+    return rest.part(0, end + 1);
+};

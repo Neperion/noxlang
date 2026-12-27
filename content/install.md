@@ -81,6 +81,6 @@ The first release will have an installer and an archive for each system
 
 ## Next
 
-Take [the tour](learn/tour.md), or start [the book](book/README.md).
+Take [the tour](tour/index.md), or start [the book](book/README.md).
 To try Nox without installing anything, there's
 [the playground](play.md).

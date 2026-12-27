@@ -5,7 +5,7 @@ summary: Nox is a small, explicit language for the places C goes: kernels, micro
 <div class="hero-text">
 <h1><img class="on-light" src="brand/nox-wordmark-on-light.svg" alt="Nox" width="222" height="82"><img class="on-dark" src="brand/nox-wordmark-on-dark.svg" alt="Nox" width="222" height="82"></h1>
 <p class="tagline">A small, explicit language for the places C goes: kernels, microcontrollers, games, tools, and the libraries other languages call.</p>
-<p class="actions"><a class="button" href="learn/tour.html">Take the tour</a> <a class="button ghost" href="play.html">Try it online</a> <a class="button ghost" href="install.html">Install</a> <a class="button ghost" href="book/index.html">Read the book</a></p>
+<p class="actions"><a class="button" href="tour/index.html">Take the tour</a> <a class="button ghost" href="play.html">Try it online</a> <a class="button ghost" href="install.html">Install</a> <a class="button ghost" href="book/index.html">Read the book</a></p>
 </div>
 <img class="otus" src="brand/otus-hello.svg" alt="Otus, the Nox owl, waving" width="224" height="224">
 </section>

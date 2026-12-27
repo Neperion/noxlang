@@ -3,10 +3,16 @@
 // program prints (the compiler makes a WebAssembly program of it, which
 // run.js runs). The colours are the site's: highlight.wasm is
 // gen/highlight.nox. All of it happens in the browser.
+//
+// The lessons of the tour (tour/*.html) are the same with less around it:
+// one program, its output and its problems. `lesson` is what they have
+// besides (lessons.js).
 {
+  const here = document.currentScript.src.replace(/[^/]*$/, '');     // this script's folder
+  const lesson = window.noxLesson;
   const $ = id => document.getElementById(id);
   const src = $('play-src'), hl = $('play-hl'), view = $('play-view'), status = $('play-status');
-  const pick = $('play-example'), target = $('play-target');
+  const pick = $('play-example'), target = $('play-target') || { value: 'x86_64-linux', addEventListener() {} };
   const NAMES = { hello: 'Hello', primes: 'Primes', mistakes: 'Three mistakes', list: 'A generic list', calc: 'A calculator', wordfreq: 'Word frequencies' };
   const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const span = (cls, t) => `<span class="${cls}">${esc(t)}</span>`;
@@ -27,7 +33,7 @@
   }
   async function loadColours() {
     try {
-      const bytes = await (await fetch('play/highlight.wasm')).arrayBuffer();
+      const bytes = await (await fetch(here + 'highlight.wasm')).arrayBuffer();
       const { instance } = await WebAssembly.instantiate(bytes, { nox: { write() {} } });
       instance.exports.main();
       colours = instance.exports;
@@ -68,7 +74,7 @@
   let worker, ready = false, next = 0, waiting = new Map(), examples = {}, runFirst = /^#.*&run$/.test(location.hash);
   function start() {
     ready = false;
-    worker = new Worker('play/worker.js');
+    worker = new Worker(here + 'worker.js');
     worker.onmessage = e => {
       const m = e.data;
       if (m.failed) { status.textContent = `The compiler didn't load: ${m.failed}`; return; }
@@ -90,7 +96,7 @@
   }
 
   // ---------------------------------------------------------------- the views
-  let tab = 'check', allC = false, shown = '', checked = '', timer = 0;
+  let tab = lesson ? 'run' : 'check', allC = false, shown = '', checked = '', timer = 0;
   const tabs = [...document.querySelectorAll('#play-tabs button')];
   // Otus beside the status: reading while the compiler works, then how it went
   const otus = $('play-otus');
@@ -145,11 +151,12 @@
 
   // ---------------------------------------------------------------- running
   let runner = null, runs = 0, ran = false;
-  const button = $('play-run'), input = $('play-input'), out = $('play-result');
+  const button = $('play-run'), input = $('play-input') || { value: '' }, out = $('play-result');
   function show(name) {
     tab = name;
     for (const x of tabs) x.setAttribute('aria-selected', x.dataset.tab === name);
-    $('play-stdin').hidden = out.hidden = name !== 'run';
+    out.hidden = name !== 'run';
+    if ($('play-stdin')) $('play-stdin').hidden = out.hidden;
     view.hidden = target.hidden = name === 'run';      // (a program runs as WebAssembly, whatever the target)
     shown = '';
   }
@@ -167,10 +174,11 @@
     if (runner) { finish('Stopped.', 'dm', 'reading'); return; }
     const mine = ++runs;
     ran = true;
+    if (lesson) lesson.running();
     show('run');
     pose('reading');
     status.textContent = 'Compiling…';
-    const mode = $('play-mode').value;
+    const mode = lesson ? 'debug' : $('play-mode').value;
     // without a `main`, the program is the one `nox test` runs
     const tests = !/^main\s*:=/m.test(src.value) && /^test\w*\s*:=\s*proc\b/m.test(src.value) ? ['--test'] : [];
     const r = await compile(['build', 'main.nox', ...tests, '--target', 'wasm32-wasi', '-O', mode, '-o', 'main.wasm'], ['main.wasm']);
@@ -179,7 +187,7 @@
       const said = r.err || r.out;
       const lacks = /no C compiler found|no C preprocessor here|the target's OS \(\.wasi\) has no/.test(said);
       if (/no 'main' procedure/.test(said)) { out.innerHTML = '<span class="dm">Nothing to run: it has no <code>main</code>, and no <code>test…</code> procedures.</span>'; status.textContent = ''; pose('reading'); refresh(); return; }
-      if (lacks) { out.innerHTML = messages(said.replace(/^note: (made by the C compiler|install gcc or clang).*\n?/gm, '')) + `\n<span class="dm">This program needs what a browser doesn't have: C, threads, or several tasks\nat once. <a href="install.html">Install Nox</a> to run it on your machine; Problems, Audit and C work here.</span>`; status.textContent = "It can't run in a browser"; pose('reading'); refresh(); return; }
+      if (lacks) { out.innerHTML = messages(said.replace(/^note: (made by the C compiler|install gcc or clang).*\n?/gm, '')) + `\n<span class="dm">This program needs what a browser doesn't have: C, threads, or several tasks\nat once. <a href="${here}../install.html">Install Nox</a> to run it on your machine; Problems, Audit and C work here.</span>`; status.textContent = "It can't run in a browser"; pose('reading'); refresh(); return; }
       out.innerHTML = messages(said);
       problems(r);
       pose('does-not-compile');
@@ -187,12 +195,14 @@
       refresh();
       return;
     }
+    problems(r);
     out.innerHTML = r.err.trim() ? messages(r.err.trim()) + '\n\n' : '';
     const program = r.files['main.wasm'], size = `${(program.length / 1000).toFixed(program.length < 10000 ? 1 : 0)} KB`;
     status.textContent = `Compiled in ${Math.round(r.ms)} ms (${size}), running…`;
     button.textContent = 'Stop';
     const text = { 1: new TextDecoder(), 2: new TextDecoder() };
-    const me = runner = new Worker('play/run.js');
+    let printed = '';                      // on standard output
+    const me = runner = new Worker(here + 'run.js');
     runner.onerror = e => { e.preventDefault(); finish(`The program couldn't be started: ${e.message}`, 'de', 'does-not-compile'); };
     runner.onmessage = e => {
       if (runner !== me) return;           // (stopped, with this on its way)
@@ -201,6 +211,7 @@
         const piece = document.createElement('span');
         if (m.fd === 2) piece.className = 'play-err';
         piece.textContent = text[m.fd].decode(m.bytes, { stream: true });
+        if (m.fd === 1) printed += piece.textContent;
         const down = out.scrollTop + out.clientHeight > out.scrollHeight - 30;
         out.append(piece);
         if (down) out.scrollTop = out.scrollHeight;
@@ -210,6 +221,8 @@
       if (m.stopped) finish(`The program was stopped: ${m.stopped}.`, 'de', 'panics');
       else if (m.code) finish(`Exit code ${m.code}.`, 'de', 'panics');
       else finish(out.textContent ? 'Finished.' : 'Finished, and printed nothing.', 'dm', well(r));
+      // (it went well, but isn't what the lesson asks for)
+      if (lesson && !lesson.ran(!m.stopped && !m.code, printed) && !m.stopped && !m.code) pose('reading');
     };
     runner.postMessage({ program, input: input.value }, [program.buffer]);
     refresh();
@@ -258,6 +271,7 @@
 
   // the version of the compiler: "0.1.0-dev.1 8feec1c 2026-12-27" (gen/play-bundle.sh)
   function about(version) {
+    if (!$('play-version')) return;
     const [number, commit, day] = version.trim().split(' ');
     if (!commit) return;
     const date = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -266,7 +280,19 @@
 
   // ---------------------------------------------------------------- the editor
   function paint() { hl.innerHTML = nox(src.value) + '\n'; hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; }
-  function changed() { paint(); try { localStorage.setItem('nox-play', src.value); } catch {} later(); }
+  function changed() {
+    paint();
+    if (lesson) lesson.changed(src.value); else try { localStorage.setItem('nox-play', src.value); } catch {}
+    later();
+  }
+  // another program in the editor's place, which undo takes back
+  function replace(text) {
+    src.focus(); src.select();
+    document.execCommand('insertText', false, text);
+    src.setSelectionRange(0, 0);
+    src.scrollTop = 0;
+    if (matchMedia('(hover: none)').matches) src.blur();     // (no keyboard over a phone's page)
+  }
   src.addEventListener('input', changed);
   src.addEventListener('scroll', () => { hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; });
   src.addEventListener('keydown', e => {
@@ -281,13 +307,14 @@
   });
   function load(text) { src.value = text; paint(); shown = ''; later(); }
   function menu() {
+    if (!pick) return;
     pick.innerHTML = '<option value="">Examples…</option>' + Object.keys(NAMES).filter(k => examples[k]).map(k => `<option value="${k}">${NAMES[k]}</option>`).join('');
     // play.html#example=calc: the links of the site's examples page
     const asked = location.hash.match(/^#example=([\w-]+)/);
     if (asked && examples[asked[1]]) load(examples[asked[1]]);
     else if (!src.value) load(examples.hello || '');
   }
-  pick.addEventListener('change', () => { if (pick.value) { load(examples[pick.value]); pick.value = ''; } });
+  if (pick) pick.addEventListener('change', () => { if (pick.value) { load(examples[pick.value]); pick.value = ''; } });
 
   $('play-format').addEventListener('click', async () => {
     if (!ready) return;
@@ -314,13 +341,15 @@
     const b = Uint8Array.from(s, c => c.charCodeAt(0));
     return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   }
-  $('play-share').addEventListener('click', async () => {
+  if ($('play-share')) $('play-share').addEventListener('click', async () => {
     const url = `${location.href.split('#')[0]}#code=${await pack(src.value)}`;
     history.replaceState(null, '', url);
     try { await navigator.clipboard.writeText(url); status.textContent = 'Link copied'; } catch { status.textContent = 'The link is in the address bar'; }
   });
 
+  if (lesson) lesson.editor(replace);
   (async () => {
+    if (lesson) { load(lesson.first()); loadColours(); start(); return; }
     let first = '';
     const m = location.hash.match(/^#code=([A-Za-z0-9_-]+)/);
     if (m) { try { first = await unpack(m[1]); } catch {} }
