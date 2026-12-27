@@ -45,16 +45,16 @@ round costs:
 $ nox stack walk.nox -O small
 walk.nox, small build: no limit: it recurses
   sum -> sum: 32 bytes a round (walk.nox:6)
-with each recursive procedure active once: at most 3040 bytes from main
+with each recursive procedure active once: at most 2960 bytes from main
 deepest calls (bytes, procedure):
-     160  main (C entry)
- inlined  main                 walk.nox:13
- inlined  println[Format]      std/io.nox:118
-     336  Writer.write_format  std/io/reader_writer.nox:163
+     224  main (C entry)
+     336  Writer.print    std/io/reader_writer.nox:146
+      16  an f-string     std/io/reader_writer.nox:147
+      32  an f-string     std/io.nox:128
   ...
 ```
 
-That's a tree walk, so the honest answer is a formula: 3040 bytes, plus
+That's a tree walk, so the honest answer is a formula: 2960 bytes, plus
 32 for each level of the deepest tree you allow. A program can ask the
 same question while compiling, with `builtin.stack_need(p)`, and
 `std.stream.Evented` does: each task's stack is sized from it, instead
@@ -312,4 +312,4 @@ And Zig still has the better toolchain, as
 - Zig issues [#1006](https://github.com/ziglang/zig/issues/1006) and [#2647](https://github.com/ziglang/zig/issues/2647).
 - Rust: [the orphan rule](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules), [`#[track_caller]`](https://doc.rust-lang.org/reference/attributes/codegen.html#the-track_caller-attribute).
 - Nox: [tooling](../../reference/tooling.md) (`nox stack`, the warnings), [the safety catalogue](../../reference/safety.md).
-- Every Rust snippet was run with Rust 1.97, every Zig one with Zig 0.17.1, every Nox one by the site's checker.
+- Every Rust snippet was run with Rust 1.101, every Zig one with Zig 0.17.1, every Nox one by the site's checker.

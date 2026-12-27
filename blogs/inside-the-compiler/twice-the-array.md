@@ -9,11 +9,11 @@ PC. The test belongs to `std.stream.Evented`, the event loop that runs
 tasks on their own small stacks. A task's stack is sized from what its
 procedure needs, and the compiler works that need out ahead of time
 (`builtin.stack_need`): it walks the program's call graph and adds up
-the frame sizes the C compiler reports. The test gives a task 600 KiB
-of locals and checks that the computed need lands between 600 and
-700 KiB.
+the frame sizes. The test gives a task 600 KiB of locals and checks that
+the computed need lands between 600 and 700 KiB.
 
-On that PC, with GCC 16 at `-O0`, the frame of the procedure holding
+On that PC the test was built through C, by GCC 16 at `-O0`, and the C
+compiler reported the frames. The frame of the procedure holding
 the array came out at 1.2 MB, and the test failed. One array of
 614,400 bytes, and a frame twice as large.
 
@@ -108,23 +108,23 @@ code without C in between. The frame on that PC went from 1.2 MB to
 614,608 bytes, and the C of the test from 1.8 MB to 652 KB.
 `tests/lang/repeat_fill.nox` checks each of the cases above.
 
-`nox stack` shows the frame of the program above, here with Clang,
-which used to double it:
+`nox stack` shows the frame of the program above, here through C with
+Clang, which used to double it:
 
 ```text
-$ nox stack fill.nox --cc clang
-fill.nox, debug build: at most 615232 bytes of stack from main
+$ nox stack fill.nox --backend c --cc clang
+fill.nox, debug build: at most 615152 bytes of stack from main
 deepest calls (bytes, procedure):
       64  main (C entry)
       48  main                       fill.nox:16
-  614592  checksum                   fill.nox:4
+  614512  checksum                   fill.nox:4
 ```
 
 ## What it taught us
 
 **`-O0` C is its own target.** A compiler that writes C is tempted to
-think "the C compiler will clean this up". At `-O0` it won't, and
-debug builds are what people run most. What we write is what runs, so
+think "the C compiler will clean this up". At `-O0` it won't, and that
+is what a debug build through C runs. What we write is what runs, so
 it should already be the code we mean, not code that's only correct
 once optimized.
 
@@ -135,7 +135,8 @@ has to keep track of copies the programmer didn't write, and this was
 one.
 
 **Measuring stacks means trusting other people's numbers.** `nox stack`
-and `builtin.stack_need` add up frame sizes the C compiler reports. They
+and `builtin.stack_need` add up the frame sizes that whatever wrote the
+machine code reports: Nox's own backend, or here the C compiler. They
 were right here: the frame really was 1.2 MB. The test did its job,
 which was to notice that one C compiler on one machine laid out a frame
 differently from every other one we'd tried.

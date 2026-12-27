@@ -194,9 +194,9 @@ Precedence decides how the results combine, not when the operands are
 computed. Nox computes operands, arguments included, from left to right,
 always. In C the order of `show(1)`, `show(2)` and `show(3)` is
 unspecified, and different compilers (or the same one at another
-optimization level) can print them differently. Nox compiles to C, so
-it writes C that leaves the C compiler no choice: the left operand's
-result goes into a temporary, sequenced before the right one by C's
-comma operator (`o_0 = f_show(1), ...`).
+optimization level) can print them differently. So when Nox builds a
+program through C, it writes C that leaves the C compiler no choice: the
+left operand's result goes into a temporary, sequenced before the right
+one by C's comma operator (`o_0 = f_show(1), ...`).
 
 </details>

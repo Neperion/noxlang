@@ -44,7 +44,7 @@ are with them. Every snippet on the page was compiled for it.
 - **[A warning for a blocking call inside an event loop](#questions-the-toolchain-answers)**,
   followed down to the C function that waits.
 
-Rust 1.97 and Zig 0.17.1 have none of the eight. Each section below puts
+Rust 1.101 and Zig 0.17.1 have none of the eight. Each section below puts
 Nox next to the code it replaces, and
 [What Rust and Zig both left on the table](blog/counterpoint/left-on-the-table.md)
 argues five of them at more length.
@@ -57,8 +57,8 @@ a family of relatives: `guard let` or `let else`, `while let`, `switch`
 or `match` arms and, in Rust since 1.88, `let` chains. Zig attaches a
 capture to each construct that can produce a value: `|x|` after `if`,
 `while`, `for` and switch prongs, `|*x|` for a pointer, `|x, i|` for an
-index, `catch |e|`, `else |e|`, `errdefer |e|`. Each form belongs to its
-construct and goes nowhere else.
+index, `catch |e|`, `else |e|`. Each form belongs to its construct and
+goes nowhere else.
 
 Nox has one operator, `=>`. It binds a value that may not be there, and
 it is an ordinary `bool` expression, so it goes wherever a condition
@@ -506,13 +506,13 @@ same number:
 
 ```text
 $ nox stack checksum.nox -O small
-checksum.nox, small build: at most 4032 bytes of stack from main
+checksum.nox, small build: at most 3920 bytes of stack from main
 deepest calls (bytes, procedure):
-      48  main (C entry)
-    1104  main                 checksum.nox:10
- inlined  println[Format]      std/io.nox:118
- inlined  Writer.print         std/io/reader_writer.nox:146
-     336  Writer.write_format  std/io/reader_writer.nox:163
+    1200  main (C entry)
+     336  Writer.print    std/io/reader_writer.nox:146
+      16  an f-string     std/io/reader_writer.nox:147
+      32  an f-string     std/io.nox:128
+      48  an f-string     checksum.nox:13
   ...
 ```
 
@@ -691,7 +691,7 @@ example.nox:5:12: error: value 300 does not fit in 'u8' (0..255)
 
 Nox has 35 keywords, counting `true`, `false`, `null` and `undefined`:
 more than Go, fewer than C or Rust. Zig, the closest relative, has 46
-without those four, plus 125 builtins in a namespace of their own,
+without those four, plus 128 builtins in a namespace of their own,
 marked with `@`. In Nox, what the compiler knows about a type is a member
 of that type, declared in an ordinary file you can read,
 `lib/builtin.nox`:
@@ -726,15 +726,17 @@ choice is the one you have to type.
 Nox has Zig's four build modes. `safe` is optimized like `fast` and keeps
 the checks: integer overflow, bounds, null, division by zero, alignment,
 a union's inactive variant. [The ledger](blog/the-ledger/what-safe-costs.md)
-measured them at 2 to 19% of the run time. Rust's release profile, the
-one most programs ship with, turns its overflow checks off.
+measured them at nothing for a matrix product and 21% for the worst of
+its programs, with the compiler itself in between at 7 to 11%. Rust's
+release profile, the one most programs ship with, turns its overflow
+checks off.
 
 Where a check costs too much, turn it off for one block. `nox audit`
 then lists that block, with every other place the compiler can't check:
 
 ```text
 $ nox audit sum.nox
-sum.nox:5:31: safety off: set_runtime_safety(false): checks off until the block ends
+sum.nox:5:46: safety off: set_runtime_safety(false): checks off until the block ends
 1 site in 1 file: 1 safety off (U12) (rows of docs/reference/safety.md)
 ```
 
@@ -775,21 +777,27 @@ explains the trick and its limits.
 
 ## C, and no OS at all
 
-As in Zig, `import("sqlite3.h")` reads a C header and gives you its
-functions, types and `#define` constants, where Rust generates bindings
-with `bindgen` as a separate step. `nox build --lib` makes a library
-that C can call. Nox compiles to C, or straight to x86-64 machine
-code with its own code generator. Targets without an OS are built in:
+`import("sqlite3.h")` reads a C header and gives you its functions,
+types and `#define` constants. Rust generates bindings with `bindgen` as
+a separate step, and Zig, which had `@cImport` until 0.17, now
+translates headers in the build script. `nox build --lib` makes a
+library that C can call.
+
+Nox writes machine code itself, for x86-64, AArch64 and WebAssembly,
+with its own optimizer. A program for x86-64 Linux or a web page that
+uses no C needs no other tool to build. For the remaining targets, small
+chips among them, Nox writes C. Targets without an OS are built in:
 `--target arm-freestanding --cpu cortex-m3` gives a program with its
-vector table and start-up code, and
-[1.3 KiB of flash](blog/bare-metal/five-hundred-ticks.md) is enough for a
-timer that counts interrupts and prints the result.
+vector table and start-up code, and [716 bytes of
+flash](blog/bare-metal/five-hundred-ticks.md) are enough for a timer
+that counts interrupts and prints the result.
 
 ## Small enough to know
 
 The language fits in a [tour](learn/tour.md) you can read in an
 afternoon, and the book in eighteen chapters. The compiler is written in
-Nox, about 59,000 lines, and builds itself in under two seconds.
+Nox, about 180,000 lines, and builds itself from nothing in about a
+second and a half.
 
 ## What Nox is not
 
@@ -800,9 +808,11 @@ Nox, about 59,000 lines, and builds itself in under two seconds.
   checker's guarantee, Rust is the right choice, and nothing on this page
   changes that.
 - **Not Zig's toolchain.** One Zig download compiles C and Zig for most
-  targets, builds and fetches packages, and has years of production users
-  behind it. Nox leans on your C compiler for most targets and has no
-  package manager yet.
+  targets, runs your build script, and has years of production users
+  behind it. Nox needs a C compiler as soon as a program uses C or is
+  for anything but x86-64 Linux and WebAssembly. It fetches the packages
+  a project names, by address and hash, but has no registry and no build
+  scripts yet.
 - **Not a big ecosystem.** The standard library is young. Every C
   library is available through its header, which helps.
 

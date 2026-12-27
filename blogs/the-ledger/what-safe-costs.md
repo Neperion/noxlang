@@ -1,6 +1,6 @@
 ---
-date: 2026-12-13
-summary: Four small programs and the compiler itself, built with every run-time check and without. The checks cost between nothing and a fifth of the run time, and a third in size. A debugging allocator and an inlining decision cost more, and part of that was ours to fix.
+date: 2026-12-27
+summary: Four small programs and the compiler itself, built with every run-time check and without. The checks cost between nothing and a fifth of the run time, most of them a few percent, and more than half again in size.
 ---
 # What a `safe` build costs
 
@@ -29,8 +29,8 @@ average := proc(xs: *[]i32) -> i32 {
 };
 
 main := proc() {
-    scores := [90, 85, 77, 64];
-    println(f"{average(scores&)}");
+    scores := [90, 85, 77, 64, 40];
+    println(f"{average(scores&[0..4])}");      // the best four
 };
 ```
 
@@ -41,16 +41,17 @@ panic: index out of bounds: index 4, length 4
     at example.nox:7:20
 ```
 
-Built `fast`, the same program printed this on our machine:
+Built `fast`, the same program prints this on our machine:
 
 ```text
 $ nox run average.nox -O fast
-80
+89
 ```
 
-The right answer is 79. The fifth number it added was whatever sat in
-memory after the array. Another compiler, or another day, could print
-something else or crash, and nothing would say where.
+The right answer is 79. The fifth number it added is the 40 it was told
+to leave out, because that is what sits in memory after the slice. In
+another program it could be anything, or a crash, and nothing would say
+where.
 
 The same holds for the rest of the catalogue's first section:
 indexes and slices, `x?` on `null`, reading a union variant that isn't
@@ -63,19 +64,18 @@ and holds freed blocks back for a while, to catch writes after free.
 
 ## How it was measured
 
-The machine is a cloud VM: 4 vCPUs of an Intel Xeon at 2.30 GHz,
-Ubuntu 24.04, GCC 13.3, and the compiler as of the post's date. The
-programs:
+The machine is a cloud VM: 4 vCPUs of an Intel Xeon at 2.10 GHz, Ubuntu
+24.04, and the compiler as of the post's date. The programs:
 
 - **sieve**: the primes below 100 million;
 - **matmul**: two 1000 × 1000 matrices of `f64`, multiplied by the
   textbook triple loop;
 - **sha256**: `std.hash.sha256` over 256 MiB;
 - **word count**: [`examples/wordfreq.nox`](../../../examples/wordfreq.nox)
-  on a generated text of 42 MB (6 million words), with its
+  on a generated text of 44 MB (6 million words), with its
   `DebugAllocator`;
 - **the compiler** itself, built both ways, running `nox check` and
-  `nox c` on its own source (57,000 lines of Nox).
+  `nox c` on its own source (178,000 lines of Nox).
 
 Here are the first three:
 
@@ -165,25 +165,26 @@ main := proc() -> Result(Error) {
 };
 ```
 
-`safe` and `fast` both hand the C to GCC with `-O3`, so the difference
+Both builds go through the same optimizer, Nox's own, so the difference
 between them is the checks and nothing else.
 
-Each binary ran 11 times, the builds of one program taking turns so that
-the noise of a shared machine falls on all of them alike. The tables
-give the best time; the medians tell the same story with more noise.
+Each binary ran 21 times (the compiler 11), the builds of one program
+taking turns so that the noise of a shared machine falls on all of them
+alike. The tables give the best time. The machine is shared, so a
+difference of two or three percent is close to its noise.
 
 ## The bill
 
-Run time in seconds, best of 11:
+Run time in seconds:
 
 | program | `fast` | `safe` | the checks |
 |---|---:|---:|---:|
-| sieve | 0.626 | 0.641 | +2% |
-| sha256 | 0.964 | 0.982 | +2% |
-| compiler, `nox check` | 0.585 | 0.646 | +10% |
-| compiler, `nox c` | 1.577 | 1.759 | +12% |
-| matmul | 0.741 | 0.885 | +19% |
-| word count | 0.172 | 0.464 | +170% (with `c_allocator`: +4%) |
+| matmul | 0.790 | 0.792 | nothing |
+| sieve | 0.735 | 0.759 | +3% |
+| sha256 | 1.03 | 1.06 | +3% |
+| compiler, `nox check` | 0.60 | 0.64 | +7% |
+| compiler, `nox c` | 1.70 | 1.89 | +11% |
+| word count | 0.305 | 0.369 | +21% (+12% without the `DebugAllocator`) |
 
 ## Reading it
 
@@ -191,16 +192,24 @@ Run time in seconds, best of 11:
 `for b: in data` walk slices, and walking a slice checks nothing. Inside
 SHA-256, the arithmetic wraps by definition (`using u32.wrapping`), so
 there is no overflow to check, and the indexes are loop counters over
-constant ranges into fixed-size arrays, which GCC can often prove in
-range. The sieve keeps a bounds check on `composite[j]` and an overflow
-check on `j += i` in its inner `while`: 2%.
+constant ranges into fixed-size arrays, which the compiler can often
+prove in range. The sieve has a bounds check on `composite[j]` and an
+overflow check on `j += i` in its inner `while`: 3%.
 
-**Where they cost a fifth.** In the matrix product, every multiply-add
-reads `a[i * n + k]` and `b[k * n + j]`: two multiplications and two
-additions on `usize`, each checked for overflow, and two bounds checks.
-Six branches around one floating-point multiply-add. The loop can be
-written so that there is nothing to check. Walk rows as slices and
-accumulate a row of `c` at a time:
+**Where the checks move out of the loop.** In the matrix product, every
+multiply-add reads `a[i * n + k]` and `b[k * n + j]`: two
+multiplications and two additions on `usize`, each checked for overflow,
+and two bounds checks. That is six branches around one floating-point
+multiply-add, and they cost nothing here. `k` goes up by one each turn,
+so what holds in the first turn and in the last holds in all of them.
+The optimizer asks that once, before the loop, and then runs a copy of
+the loop with no checks in it. When the answer is no, the loop with the
+checks runs instead, and stops where the mistake is, with its message.
+
+That works for loops that count. One that a reader can see is safe is
+better still, and this one can be written so that there is almost
+nothing to check. Walk rows as slices and accumulate a row of `c` at a
+time:
 
 ```nox
 multiply := proc(c: *mut []f64, a: *[]f64, b: *[]f64, n: usize) {
@@ -217,12 +226,11 @@ multiply := proc(c: *mut []f64, a: *[]f64, b: *[]f64, n: usize) {
 ```
 
 The slices are checked once per row, the inner loop not at all. Built
-`safe`, this version runs in 0.289 s, the same as `fast`: the checks are
-gone from the profile. It is also two and a half times faster than the
-first version in either mode, because walking `b` by rows is kinder to
-the cache than walking it by columns. The other way out is to turn the
-checks off where they cost, which `safe` builds allow and `nox audit`
-lists:
+`safe`, this version runs in 0.46 s against 0.44 s for `fast`. It is
+also faster than the first version by almost half in either mode,
+because walking `b` by rows is kinder to the cache than walking it by
+columns. The other way out, for a loop whose checks do cost, is to turn
+them off, which `safe` builds allow and `nox audit` lists:
 
 ```nox
 builtin := import("builtin");
@@ -241,35 +249,21 @@ multiply := proc(c: *mut []f64, a: *[]f64, b: *[]f64, n: usize) {
 };
 ```
 
-That one runs in 0.746 s, the time of `fast`. The block is undefined
-behaviour again if `n` is wrong, so it's the second choice.
+Here it buys nothing: 0.82 s, the time of the checked loop within the
+noise. The block is also undefined behaviour again if `n` is wrong, so
+it's the second choice even where it helps.
 
-**The word count.** Its +170% is not the checks. With
-`std.heap.c_allocator` in place of the `DebugAllocator`, the `safe`
-build counts the words in 0.175 s against 0.168 s for `fast`. With the
-`DebugAllocator`, `main` grows enough that GCC stops inlining the
-tokenizer into it, and out of line the tokenizer looks through all 14
-delimiters for every byte of the text instead of using a table built
-from the constant set. That's `std`'s to fix, with a set of the
-delimiters built once by `tokenize`, and it's on our list.
+**Where they cost the most.** The compiler and the word count don't
+count through arrays. They follow pointers, look words up in hash maps
+and take text apart, one small step at a time, and few of those steps
+are in a loop whose checks can be asked for in advance. That is what
+most programs look like, and it costs 7 to 12% here.
 
-**Why `-O3`.** Zig's `ReleaseSafe` and Rust's release profile keep their
-checks and optimize fully, and `safe` does the same. GCC's `-O2` would
-save some size and build time, but it inlines less, and checks make
-code larger, so they would hold back exactly the inlining that lets GCC
-prove most of them away. At `-O2`, the checked SHA-256 takes 1.366 s
-instead of 0.982 s, and the checked word count with `c_allocator` 0.40 s
-instead of 0.175 s.
-
-**The debugging allocator.** Measuring this post found a slow check in
-it. When a freed block leaves the quarantine, the allocator checks that
-it still holds only `0xAA`, and it compared the 42 MB buffer of the text
-one byte at a time. It now compares 256 bytes at a time with `memcmp`
-and looks at single bytes only in a piece that differs, to report the
-exact byte, which took a quarter off the checked word count. The rest
-of its cost is filling 42 MB with `0xAA` twice (when the buffer is
-allocated and when it's freed) and recording where each allocation was
-made. Tests use the same allocator, so they gained the same.
+**The debugging allocator.** The other half of the word count's cost is
+its `DebugAllocator`, which fills the 44 MB buffer of the text with
+`0xAA` twice, when it's allocated and when it's freed, and records where
+each allocation was made. With `std.heap.allocator` in its place, the
+`safe` build takes 0.343 s against 0.307 s for `fast`.
 
 ## Size and build time
 
@@ -278,33 +272,32 @@ source location. Sizes in bytes:
 
 | program | `fast` | `safe` | growth |
 |---|---:|---:|---:|
-| sha256 | 32,288 | 37,800 | +17% |
-| matmul | 44,672 | 58,784 | +32% |
-| sieve | 28,192 | 37,440 | +33% |
-| compiler | 3,816,200 | 5,583,840 | +46% |
-| word count | 84,296 | 182,528 | +117% |
+| compiler | 8,813,072 | 14,047,632 | +59% |
+| sha256 | 46,464 | 80,144 | +72% |
+| sieve | 42,216 | 75,896 | +80% |
+| word count | 73,448 | 132,248 | +80% |
+| matmul | 59,008 | 113,280 | +92% |
 
-Small programs grow by a sixth to a third, the compiler by almost half.
-The word count more than doubles, and most of that is the
-`DebugAllocator`'s checked side: with `c_allocator`, its `safe` build is
-97,024 bytes.
+The compiler grows by more than half. The small programs grow by 34 to
+59 KB, and most of that isn't their own code: a program that prints "hi"
+from a `main` returning `Result(Error)` already grows by 34 KB. The
+printing of errors and panics, with their locations and traces, is code
+with checks in it too, and a small program is mostly that.
 
-Building costs more too, since GCC has more C to optimize: 91 s for the
-compiler `safe` against 67 s `fast`, 0.43 s against 0.34 s for the
-sieve, and 1.68 s against 1.02 s for the word count.
+Building costs a little more too: 4.2 s for the compiler `safe` against
+3.5 s `fast`, both from nothing, and under a tenth of a second for each
+of the small programs in either mode.
 
 ## The balance
 
 - The checks cost between nothing and a fifth of the run time here, and
-  10 to 12% on the compiler, which is ordinary code: trees, hash maps,
+  7 to 11% on the compiler, which is ordinary code: trees, hash maps,
   strings.
-- Where they cost most, the code computes indexes. Writing the loop over
-  slices removes the checks without turning anything off, and was the
-  faster loop anyway.
-- They cost more in size than in time: a third more for small
-  programs, nearly half for the compiler.
-- Measuring found a slow check in `std`, now fixed, and a tokenizer
-  that is slow when it isn't inlined, now on the list.
+- Loops that count through arrays are where you'd expect to pay, and
+  where the optimizer takes the checks out. Writing the loop over slices
+  removes them without relying on it, and was the faster loop anyway.
+- They cost more in size than in time: over half again for the
+  compiler, and at least 34 KB for a small program.
 
-The programs and the commands are all above;
-anyone with GCC and the compiler can run them and send us their numbers.
+The programs are all above; anyone with the compiler can run them and
+send us their numbers.

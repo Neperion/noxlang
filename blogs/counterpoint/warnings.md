@@ -45,14 +45,15 @@ warning: unreachable code
 note: it comes after `return` (line 6)
 ```
 
-The rest of the list, about a dozen in all: an unused `import` or a
-top-level declaration the file neither exports nor uses (the first one
-wearing a hat), a local declared again before its value was read, an
-expression that does nothing (usually a guard missing its `require`), a
-type named inside its own method instead of `Self`, a pointer
-conversion that drops `volatile`, and two about concurrency: in code that
-takes a `Stream`, a call that blocks the whole thread, and a pattern of
-plain loads and stores between threads that only works with atomics.
+The rest of the list, about twenty in all, includes an unused `import`
+or a top-level declaration the file neither exports nor uses (the first
+one wearing a hat), a local declared again before its value was read, an
+expression that does nothing (usually a guard missing its `require`),
+text printed as a list of numbers, a type named inside its own method
+instead of `Self`, a pointer conversion that drops `volatile`, and some
+about concurrency: in code that takes a `Stream`, a call that blocks the
+whole thread or a lock held while it waits, and a pattern of plain loads
+and stores between threads that only works with atomics.
 
 Each one is tested the same way errors are. The test suite has a
 `tests/warnings/` folder where each file must produce *exactly* its
@@ -102,7 +103,7 @@ argument.
 
 And `-Werror`? He doesn't argue for or against it directly. Nox has it
 (`--warnings-as-errors`, or `-Werror`), for build scripts and CI that want
-a warning to stop the build; since there are only a few warnings and no
+a warning to stop the build; since there are few warnings and no
 knobs, turning them all into errors is a reasonable thing to do.
 
 ## Not a warning: an error
@@ -119,7 +120,7 @@ sign := proc(x: i32) -> i32 {
 };
 ```
 
-doesn't compile. It isn't a fourth warning, because there's no version
+doesn't compile. It isn't one more warning, because there's no version
 of that code anyone wants:
 
 ```text

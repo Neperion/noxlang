@@ -9,6 +9,7 @@
 .theme-counterpoint .masthead { text-align: center; border-bottom: 4px double var(--b-fg); }
 .theme-counterpoint .masthead .blogname { font-size: 3.2rem; letter-spacing: .04em; text-transform: uppercase; font-weight: 400; }
 .theme-counterpoint .masthead.mini .blogname { font-size: 1.9rem; }
+@media (max-width: 600px) { .theme-counterpoint .masthead:not(.mini) .blogname { font-size: 1.9rem; } }
 .theme-counterpoint .masthead .tagline { font-style: italic; }
 .theme-counterpoint .masthead nav { justify-content: center; text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; }
 .theme-counterpoint article h1 { font-size: 2.5rem; font-weight: 400; text-align: center; }

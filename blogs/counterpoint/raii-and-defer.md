@@ -61,28 +61,36 @@ can hand it a checking allocator in tests.
 ## Leaks are test failures
 
 `std.testing.allocator` is the checking one. `nox test` fails any test
-that leaves an allocation of it unfreed, and as of this week (writing
-this post found the gap), it's a `DebugAllocator` underneath, so freeing
-something twice, or freeing memory it didn't hand out, panics with a
-message instead of corrupting the heap.
+that leaves an allocation of it unfreed. It's a `DebugAllocator`
+underneath, so freeing something twice, or freeing memory it didn't hand
+out, panics with a message instead of corrupting the heap.
 
 So Hartzell's first worry about manual memory management ("programmers
 forget to free") turns from a silent production leak into a red test:
 
 ```text
-test test_person ... FAIL (allocations not freed: 2)
+test test_person ... FAIL (allocations not freed: 3)
 ```
 
 And his second ("they free twice, or use after free") turns into a panic,
 at least for double frees:
 
 ```text
-panic: DebugAllocator: free of memory it didn't allocate, or already freed (55727ba3c2d0)
+DebugAllocator: free of memory already freed (0x7f122d9c5200, 32 bytes)
+    freed before in:
+        t_free (std/testing.nox)
+        Allocator.free (std/mem.nox)
+        List(u32).drop (std/list.nox)
+        test_double (main.nox)
+  ...
 ```
 
-It isn't compile-time. It catches what your tests exercise and nothing
-more. Rust catches all of it before the program exists. That's the
-fundamental trade, and we won't pretend otherwise.
+Some of it is compile-time. A `drop` makes its value `undefined`, so
+using that same variable afterwards, or dropping it twice, is
+[a compile error](../design-notes/undefined.md) when the compiler can
+see both in one procedure. The rest is caught by what your tests
+exercise and nothing more. Rust catches all of it before the program
+exists. That's the fundamental trade, and we won't pretend otherwise.
 
 ## His destructor-generation argument, answered with reflection
 
