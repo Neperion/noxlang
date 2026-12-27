@@ -21,7 +21,7 @@ suite checks one backend against the other.
 The larger half of the work was the optimizer: 28,000 lines of Nox that
 inline, keep values in registers, move work out of loops, and do loops
 over arrays several items at a time.
-[Checks that leave the loop](../inside-the-compiler/checks-that-leave-the-loop.md)
+[The check that left the loop](../inside-the-compiler/checks-that-leave-the-loop.md)
 takes one pass apart. It isn't as good as GCC and LLVM everywhere:
 [Counting words](../side-by-side/counting-words.md) has it a third
 behind C.
