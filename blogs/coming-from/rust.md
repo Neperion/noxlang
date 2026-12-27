@@ -232,9 +232,12 @@ There's no `move`, no `Box<dyn Fn>`, and nothing is allocated. For a
 callback that's kept, pass a procedure pointer and a pointer to its
 data, as C does.
 
-**Strings are bytes.** `*str` is a slice of `u8`, and `s.len` counts
-bytes. Iterating a string gives bytes, not characters; `std.unicode`
-decodes when you need code points.
+**Strings are UTF-8, indexed by byte.** A `*str` is valid UTF-8, as
+`&str` is, and `s.len` counts bytes. But `s[i]` is a byte and `s[a..b]`
+gives bytes (`*[]u8`); `s.part(a, b)` gives text, checking that both
+ends fall between characters. Paths, arguments and environment
+variables are bytes, as `OsStr` is. Iterating a string gives bytes;
+`s.chars()` gives code points.
 
 ## What you'll miss
 

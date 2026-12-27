@@ -44,8 +44,8 @@ Program := struct {
 Checker := struct {
     a: Allocator,
     s: Stream,
-    nox: *str,
-    tmp: *str,
+    nox: *[]u8,                 // paths: bytes
+    tmp: *[]u8,
     count: usize = 0,
     failed: usize = 0,
 };
@@ -55,8 +55,8 @@ main := proc() -> Result(Error) {
     defer arena mut&.drop();
     a := arena mut&.allocator();
     s := Stream.blocking();
-    nox: *str = "nox"&;
-    www: *str = "."&;
+    nox: *[]u8 = "nox"&;
+    www: *[]u8 = "."&;
     args := std.os.args();
     with i: usize = 1 while i + 1 < args.len {
         defer i += 2;
@@ -65,7 +65,7 @@ main := proc() -> Result(Error) {
         if name.eq("--nox"&) { nox = value }
         else if name.eq("--www"&) { www = value }
         else {
-            eprintln(f"check: unknown option {name}");
+            eprintln(f"check: unknown option {name#s}");
             std.os.exit(2);
         }
     }
@@ -73,13 +73,13 @@ main := proc() -> Result(Error) {
     // (core/bin/nox) is made absolute first.
     if nox.contains("/"&) and !nox.starts_with("/"&) {
         here: [std.os.path_max + 1]u8;
-        nox = try f"{try std.os.current_dir(here mut&)}/{nox}".allocate(a);
+        nox = try f"{try std.os.current_dir(here mut&)#s}/{nox#s}".allocate(a);
     }
     tmp := try fs.TempDir.create(s, a, "noxlang-check-"&);
     defer tmp mut&.drop(s, a);
     checker := Checker{ .a = a, .s = s, .nox = nox, .tmp = tmp.path };
     for dir: in ["content"&, "blogs"&] {
-        root := try f"{www}/{dir}".allocate(a);
+        root := try f"{www#s}/{dir}".allocate(a);
         walker := try fs.walk(s, a, root);
         defer walker mut&.drop(s);
         while (try walker mut&.next(s))? => entry: {
@@ -113,7 +113,7 @@ blocks_of := proc(a: Allocator, text: *str) -> Result(AllocError, *[]Block) {
                 try body mut&.append(a, "\n"&);
             }
         } else if line.starts_with("```"&) {
-            open = Block{ .lang = line[3..].trim(" \r"&), .body = ""&, .line = n, .before = before };
+            open = Block{ .lang = line.part(3, line.len).trim(" \r"&), .body = ""&, .line = n, .before = before };
             body = .{ };
         } else if line.trim(" \r"&).len > 0 {
             before = line.trim(" \r"&);
@@ -125,7 +125,7 @@ blocks_of := proc(a: Allocator, text: *str) -> Result(AllocError, *[]Block) {
 // A Nox line without the mark of a line the page hides (`# ` at its
 // start, or a lone `#`): the program has it all the same.
 shown_line := proc(line: *str) -> *str {
-    if line.starts_with("# "&) { return line[2..] }
+    if line.starts_with("# "&) { return line.part(2, line.len) }
     if line.trim_end("\r"&).eq("#"&) { return ""& }
     return line;
 };
@@ -133,14 +133,14 @@ shown_line := proc(line: *str) -> *str {
 // `<!-- WORD REST -->` gives REST (trimmed) when the line is that marker.
 marker := proc(line: *str, word: *str) -> ?*str {
     if !line.starts_with("<!--"&) or !line.ends_with("-->"&) { return null }
-    inside := line[4..line.len - 3].trim(" "&);
+    inside := line.part(4, line.len - 3).trim(" "&);
     if !inside.starts_with(word) { return null }
-    return inside[word.len..].trim(" "&);
+    return inside.part(word.len, inside.len).trim(" "&);
 };
 
-Checker.file := proc(this: *mut Self, path: *str) -> Result(Error) {
+Checker.file := proc(this: *mut Self, path: *[]u8) -> Result(Error) {
     a := this*.a;
-    text := try fs.read_file(this*.s, a, path);
+    text := try (*str).parse(try fs.read_file(this*.s, a, path));
     blocks := try blocks_of(a, text);
     programs: List(Program) = .{ };
     // `<!-- build NAME: ARGS -->` lines
@@ -148,7 +148,7 @@ Checker.file := proc(this: *mut Self, path: *str) -> Result(Error) {
     with lines := text.split("\n"&) while lines mut&.next()? => line: {
         if marker(line.trim(" \r"&), "build "&)? => rest: {
             if rest.index_of(":"&)? => colon: {
-                try builds mut&.append(a, (rest[0..colon].trim(" "&), rest[colon + 1..].trim(" "&)));
+                try builds mut&.append(a, (rest.part(0, colon).trim(" "&), rest.part(colon + 1, rest.len).trim(" "&)));
             }
         }
     }
@@ -179,14 +179,14 @@ Checker.file := proc(this: *mut Self, path: *str) -> Result(Error) {
             continue;
         }
         this*.count += 1;
-        try this.check(try f"{path}:{b*.line}".allocate(a), "example.nox"&, b*.body, want, null, fails);
+        try this.check(try f"{path#s}:{b*.line}".allocate(a), "example.nox"&, b*.body, want, null, fails);
     }
     for p: in programs.elems {
         for build: in builds.elems {
             if build*.0.eq(p*.name) { p*.build = build*.1 }
         }
         this*.count += 1;
-        try this.check(try f"{path}:{p*.line} ({p*.name})".allocate(a), p*.name, p*.source&.as_str(), p*.want, p*.build, false);
+        try this.check(try f"{path#s}:{p*.line} ({p*.name})".allocate(a), p*.name, p*.source.text, p*.want, p*.build, false);
     }
     return .ok;
 };
@@ -196,9 +196,9 @@ Checker.file := proc(this: *mut Self, path: *str) -> Result(Error) {
 // program that `fails` must end with an error, saying `want` if given.
 Checker.check := proc(this: *mut Self, where: *str, name: *str, source: *str, want: ?*str, build: ?*str, fails: bool) -> Result(Error) {
     a := this*.a;
-    file := try f"{this*.tmp}/{name}".allocate(a);
+    file := try f"{this*.tmp#s}/{name}".allocate(a);
     try fs.write_file(this*.s, file, source);
-    argv: List(*str) = .{ };
+    argv: List(*[]u8) = .{ };
     try argv mut&.append(a, this*.nox);
     if build? => args: {
         try argv mut&.append(a, "build"&);
@@ -220,16 +220,16 @@ Checker.check := proc(this: *mut Self, where: *str, name: *str, source: *str, wa
     result := process.run(this*.s, a, argv.elems, .{ .cwd = this*.tmp });
     if result.err => e: {
         this*.failed += 1;
-        eprintln(f"{where}: could not run {this*.nox}: {e.describe()}");
+        eprintln(f"{where}: could not run {this*.nox#s}: {e.describe()}");
         return .ok;
     }
     r := result.ok;
     if fails {
         if r.term == .{ .exited = 0 } {
             this*.failed += 1;
-            eprintln(f"{where}: was meant to fail, but it ran:\n{r.stdout}");
+            eprintln(f"{where}: was meant to fail, but it ran:\n{r.stdout#s}");
         } else if want? => w: {
-            all := try f"{r.stdout}{r.stderr}".allocate(a);
+            all := try f"{r.stdout#s}{r.stderr#s}".allocate(a);
             if !all.contains(w.trim_end("\n"&)) {
                 this*.failed += 1;
                 eprintln(f"{where}: expected it to say:\n{w}it said:\n{all}");
@@ -239,13 +239,13 @@ Checker.check := proc(this: *mut Self, where: *str, name: *str, source: *str, wa
     }
     if r.term != .{ .exited = 0 } {
         this*.failed += 1;
-        eprintln(f"{where}: failed ({r.term})\n{r.stdout}{r.stderr}");
+        eprintln(f"{where}: failed ({r.term})\n{r.stdout#s}{r.stderr#s}");
         return .ok;
     }
     if build == null and want? => w: {
         if !r.stdout.eq(w) {
             this*.failed += 1;
-            eprintln(f"{where}: expected output:\n{w}got:\n{r.stdout}");
+            eprintln(f"{where}: expected output:\n{w}got:\n{r.stdout#s}");
         }
     }
     return .ok;

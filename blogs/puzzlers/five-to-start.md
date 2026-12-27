@@ -102,7 +102,7 @@ using std.prelude;
 main := proc() {
     a := "nox"&;
     buffer := [3]u8{ 'n', 'o', 'x' };
-    b: *str = buffer&[..];
+    b := (*str).from(buffer&[..]);       // (checked: bytes become text)
     println(f"{a == b} {a.eq(b)}");
 };
 ```
@@ -115,7 +115,7 @@ main := proc() {
 Neither: the compiler refuses the `==`.
 
 ```text
-example.nox:8:18: error: '==' can't compare slices ('*str'): compare the contents with std.mem.eql, or the pointers with `.ptr`
+example.nox:8:18: error: '==' can't compare slices ('*str'): compare the contents, `a.eq(b)`, or the pointers, `a.ptr == b.ptr`
         println(f"{a == b} {a.eq(b)}");
                      ^
 1 error

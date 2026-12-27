@@ -117,7 +117,7 @@ using std.testing;
 
 first_word := proc(text: *str) -> *str {
     space := text.index_of_scalar(' ')? orelse return text;
-    return text[..space];
+    return text.part(0, space);
 };
 
 test_orelse := proc() -> Result(Error) {

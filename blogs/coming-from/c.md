@@ -20,7 +20,7 @@ word for word, then the false friends, then what you'll miss.
 | `&x`, `*p` | `x&` (read-only) or `x mut&`, and `p*` |
 | `p->x` | `p*.x` |
 | `const int *p`, `int *p` | `*i32`, `*mut i32` |
-| `char *s` with a length beside it | `*str`, which carries its length |
+| `char *s` with a length beside it | `*str` (text: valid UTF-8) or `*[]u8` (any bytes), which carry their length |
 | `for (size_t i = 0; i < n; i++)` | `for i: in 0..n` |
 | `while (c) { ... }` | `while c { ... }` |
 | `c ? a : b` | `a if c else b` |

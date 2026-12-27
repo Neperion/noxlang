@@ -26,7 +26,7 @@ would hide one.
 | a destructor | a `drop` method, called with `defer p mut&.drop();` |
 | `const T&`, `T&` | `*T`, `*mut T`; the caller writes `x&` or `x mut&` |
 | `std::string_view`, `std::span<T>` | `*str`, `*[]T` |
-| `std::string`, `std::vector<T>` | `List(u8)`, `List(T)`, with an allocator |
+| `std::string`, `std::vector<T>` | `String`, `List(T)`, with an allocator |
 | `std::optional<T>` | `?T` |
 | `std::variant<A, B>` and `std::visit` | `union { a: A, b: B }` and `switch` |
 | `throw`, `try`/`catch` | `return .{ .err = ... }`, `try`, `switch` on `.err` |
