@@ -281,7 +281,7 @@ log := proc(names: *List(*mut str)) -> Result(AddError) {
 
 // Copies `name` into `names`, which owns the copy from then on.
 add := proc(a: Allocator, names: *mut List(*mut str), name: *str) -> Result(AddError) {
-    copy := try a.dupe(name);
+    copy := try a.dupe_str(name);
     @undo defer a.free(copy);
     try names.append(a, copy);
     break @undo;                       // `names` owns the copy now

@@ -82,7 +82,7 @@ heading := proc(line: *str) -> ?(u8, *str) {
     while n < t.len and t[n]* == '#' { n += 1 }
     if n == 0 or n > 6 { return null }
     if n < t.len and t[n]* != ' ' { return null }
-    return (u8.from(n), t[n..].trim(" #"&));
+    return (u8.from(n), t.part(n, t.len).trim(" #"&));
 };
 
 is_rule := proc(line: *str) -> bool {
@@ -152,8 +152,8 @@ Doc.blocks := proc(this: *mut Self, lines: *[]*str, tight: bool) -> Result(Alloc
         } else if t.starts_with("<!--"&) {
             this*.marker = t;
             if t.starts_with("<!-- build "&) {
-                rest := t["<!-- build "&.len..];
-                try this*.elsewhere mut&.append(a, rest[0..rest.index_of_scalar(':')? orelse rest.len]);
+                rest := t.part("<!-- build "&.len, t.len);
+                try this*.elsewhere mut&.append(a, rest.part(0, rest.index_of_scalar(':')? orelse rest.len));
             }
             while i < lines.len and !lines[i]*.contains("-->"&) { i += 1 }
             i += 1;
@@ -172,8 +172,9 @@ Doc.blocks := proc(this: *mut Self, lines: *[]*str, tight: bool) -> Result(Alloc
         } else if t.starts_with(">"&) {
             quoted: List(*str) = .{ };
             while i < lines.len and lines[i]*.trim_start(" "&).starts_with(">"&) {
-                q := lines[i]*.trim_start(" "&)[1..];
-                try quoted mut&.append(a, q[1..] if q.starts_with(" "&) else q);
+                quote := lines[i]*.trim_start(" "&);
+                q := quote.part(1, quote.len);
+                try quoted mut&.append(a, q.part(1, q.len) if q.starts_with(" "&) else q);
                 i += 1;
             }
             try this.put("<blockquote>\n"&);
@@ -244,14 +245,15 @@ Doc.code_block := proc(this: *mut Self, lines: *[]*str, start: usize) -> Result(
     a := this*.a;
     open := lines[start]*;
     indent := indent_of(open);
-    lang := open.trim_start(" "&)[3..].trim(" "&);
+    fence := open.trim_start(" "&);
+    lang := fence.part(3, fence.len).trim(" "&);
     i := start + 1;
     body: List(*str) = .{ };
     while i < lines.len and !is_fence(lines[i]*) {
         l := lines[i]*;
         cut := indent_of(l);
         if cut > indent { cut = indent }
-        try body mut&.append(a, l[cut..]);
+        try body mut&.append(a, l.part(cut, l.len));
         i += 1;
     }
     // Nox lines starting with `# ` (or a lone `#`) are hidden, as in Rust's
@@ -263,7 +265,7 @@ Doc.code_block := proc(this: *mut Self, lines: *[]*str, start: usize) -> Result(
         for l: in body.elems {
             h := l*.starts_with("# "&) or l*.eq("#"&);
             if h {
-                l* = l*[2..] if l*.starts_with("# "&) else ""&;
+                l* = l*.part(2, l*.len) if l*.starts_with("# "&) else ""&;
                 hides = true;
             }
             try hidden mut&.append(a, h);
@@ -334,7 +336,7 @@ Doc.hidden_lines := proc(this: *mut Self, code: *str, hidden: *[]bool) -> Result
     coloured: String = .{ };
     try highlight.nox_code(a, coloured mut&, code);
     lines: List(*str) = .{ };
-    with it := coloured&.as_str().split("\n"&) while it mut&.next()? => line: {
+    with it := coloured.text.split("\n"&) while it mut&.next()? => line: {
         try lines mut&.append(a, line);
     }
     first: ?usize = null;          // the first line shown
@@ -348,7 +350,7 @@ Doc.hidden_lines := proc(this: *mut Self, code: *str, hidden: *[]bool) -> Result
     }
     shown := first? orelse lines.elems.len;
     if !whole or shown == lines.elems.len {
-        return this.put(coloured&.as_str());
+        return this.put(coloured.text);
     }
     i = 0;
     while i < lines.elems.len {
@@ -389,8 +391,8 @@ Doc.play_attribute := proc(this: *mut Self, code: *str) -> Result(AllocError, *s
     m := this*.marker;
     if m.starts_with("<!-- fragment"&) { return ""& }
     if m.starts_with("<!-- part of "&) {
-        rest := m["<!-- part of "&.len..];
-        name := rest[0..rest.index_of_scalar(' ')? orelse rest.len];
+        rest := m.part("<!-- part of "&.len, m.len);
+        name := rest.part(0, rest.index_of_scalar(' ')? orelse rest.len);
         for e: in this*.elsewhere.elems {
             if e*.eq(name) { return ""& }
         }
@@ -406,7 +408,7 @@ Doc.heading := proc(this: *mut Self, level: u8, text: *str) -> Result(AllocError
     a := this*.a;
     start := this*.html&.len();
     try this.inline(text);
-    inner := try a.dupe(this*.html&.as_str()[start..]);
+    inner := try a.dupe_str(this*.html.text.part(start, this*.html.text.len));
     this*.html mut&.truncate(start);
     id := try this.unique_id(try slug(a, text));
     if level == 1 and this*.title == null {
@@ -430,7 +432,7 @@ Doc.heading := proc(this: *mut Self, level: u8, text: *str) -> Result(AllocError
 // `html` without its `<a ...>` and `</a>` tags (for the table of contents,
 // whose entries are links already).
 unlinked := proc(a: Allocator, html: *str) -> Result(AllocError, *str) {
-    out: String = .{ };
+    out: List(u8) = .{ };
     i: usize = 0;
     while i < html.len {
         rest := html[i..];
@@ -439,11 +441,11 @@ unlinked := proc(a: Allocator, html: *str) -> Result(AllocError, *str) {
         } else if rest.starts_with("</a>"&) {
             i += "</a>"&.len - 1;
         } else {
-            try out mut&.append(a, rest[0..1]);
+            try out mut&.append(a, rest[0]*);
         }
         i += 1;
     }
-    return out&.as_str();
+    return (*str).from(out.elems);     // (only whole tags taken out)
 };
 
 // GitHub's ids: lower case, spaces to `-`, other punctuation dropped.
@@ -459,7 +461,7 @@ slug := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
             try out mut&.append(a, '-');
         }
     }
-    return out.elems;
+    return (*str).from(out.elems);
 };
 
 // The text of inline Markdown without its markup: `**a** [b](c)` is `a b`.
@@ -484,7 +486,7 @@ plain := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
             i += 1;
         }
     }
-    return out.elems;
+    return (*str).from(out.elems);
 };
 
 Doc.unique_id := proc(this: *mut Self, id: *str) -> Result(AllocError, *str) {
@@ -546,14 +548,14 @@ unescape_pipes := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
         try out mut&.append(a, text[i]*);
         i += 1;
     }
-    return out.elems;
+    return (*str).from(out.elems);
 };
 
 // A row's cells, split at `|` outside code spans and not escaped.
 cells := proc(a: Allocator, line: *str) -> Result(AllocError, *[]*str) {
     t := line.trim(" "&);
-    if t.starts_with("|"&) { t = t[1..] }
-    if t.ends_with("|"&) and !t.ends_with("\\|"&) { t = t[0..t.len - 1] }
+    if t.starts_with("|"&) { t = t.part(1, t.len) }
+    if t.ends_with("|"&) and !t.ends_with("\\|"&) { t = t.part(0, t.len - 1) }
     out: List(*str) = .{ };
     start: usize = 0;
     in_code := false;
@@ -566,12 +568,12 @@ cells := proc(a: Allocator, line: *str) -> Result(AllocError, *[]*str) {
         }
         if c == '`' { in_code = !in_code }
         if c == '|' and !in_code {
-            try out mut&.append(a, t[start..i].trim(" "&));
+            try out mut&.append(a, t.part(start, i).trim(" "&));
             start = i + 1;
         }
         i += 1;
     }
-    try out mut&.append(a, t[start..].trim(" "&));
+    try out mut&.append(a, t.part(start, t.len).trim(" "&));
     return out.elems;
 };
 
@@ -587,7 +589,7 @@ Doc.list := proc(this: *mut Self, lines: *[]*str, start: usize) -> Result(AllocE
         m := marker(lines[i]*)? orelse break;
         if indent_of(lines[i]*) != base or m.ordered != first.ordered { break }
         item: List(*str) = .{ };
-        try item mut&.append(a, lines[i]*[m.content..]);
+        try item mut&.append(a, lines[i]*.part(m.content, lines[i]*.len));
         i += 1;
         while i < lines.len {
             l := lines[i]*;
@@ -610,11 +612,11 @@ Doc.list := proc(this: *mut Self, lines: *[]*str, start: usize) -> Result(AllocE
             }
             ind := indent_of(l);
             if ind >= m.content {
-                try item mut&.append(a, l[m.content..]);
+                try item mut&.append(a, l.part(m.content, l.len));
             } else if ind == base and marker(l) != null or starts_block(l) and ind <= base {
                 break;
             } else {
-                try item mut&.append(a, l[ind..]);      // a lazy continuation
+                try item mut&.append(a, l.part(ind, l.len));      // a lazy continuation
             }
             i += 1;
         }
@@ -653,19 +655,19 @@ Doc.inline := proc(this: *mut Self, text: *str) -> Result(AllocError) {
     plain_start: usize = 0;
     while i < text.len {
         c := text[i]*;
-        rest := text[i..];
+        rest := text[i..];               // (bytes: `i` may be inside a character)
         done: ?usize = null;         // where the markup just written ends
         if c == '\\' and i + 1 < text.len and is_punctuation(text[i + 1]*) {
-            try this.escaped(text[plain_start..i]);
-            try this.escaped(text[i + 1..i + 2]);
+            try this.escaped(text.part(plain_start, i));
+            try this.escaped(text.part(i + 1, i + 2));
             done = i + 2;
         } else if c == '`' {
             n := run_of(rest, '`');
             if close_run(text, i + n, n)? => close: {
-                try this.escaped(text[plain_start..i]);
-                code := text[i + n..close];
+                try this.escaped(text.part(plain_start, i));
+                code := text.part(i + n, close);
                 if code.len > 1 and code[0]* == ' ' and code[code.len - 1]* == ' ' {
-                    code = code[1..code.len - 1];
+                    code = code.part(1, code.len - 1);
                 }
                 try this.put("<code>"&);
                 try this.escaped(code);
@@ -677,7 +679,7 @@ Doc.inline := proc(this: *mut Self, text: *str) -> Result(AllocError) {
             }
         } else if c == '[' {
             if link_at(text, i)? => l: {
-                try this.escaped(text[plain_start..i]);
+                try this.escaped(text.part(plain_start, i));
                 url := try this*.links.rewrite*(this*.links.ctx, a, l.url);
                 try this.put("<a href=\""&);
                 try this.escaped(url);
@@ -688,7 +690,7 @@ Doc.inline := proc(this: *mut Self, text: *str) -> Result(AllocError) {
             }
         } else if c == '*' or c == '_' {
             if emphasis_at(text, i)? => e: {
-                try this.escaped(text[plain_start..i]);
+                try this.escaped(text.part(plain_start, i));
                 tag: *str = "strong"& if e.strong else "em"&;
                 try this*.html mut&.print(a, f"<{tag}>");
                 try this.inline(e.inner);
@@ -698,13 +700,13 @@ Doc.inline := proc(this: *mut Self, text: *str) -> Result(AllocError) {
         } else if c == '<' {
             if rest.starts_with("<!--"&) {
                 if rest.index_of("-->"&)? => j: {
-                    try this.escaped(text[plain_start..i]);
+                    try this.escaped(text.part(plain_start, i));
                     done = i + j + 3;
                 }
             } else if rest.starts_with("<http"&) {
                 if rest.index_of_scalar('>')? => j: {
-                    try this.escaped(text[plain_start..i]);
-                    url := rest[1..j];
+                    try this.escaped(text.part(plain_start, i));
+                    url := text.part(i + 1, i + j);
                     try this.put("<a href=\""&);
                     try this.escaped(url);
                     try this.put("\">"&);
@@ -721,7 +723,7 @@ Doc.inline := proc(this: *mut Self, text: *str) -> Result(AllocError) {
             i += 1;
         }
     }
-    try this.escaped(text[plain_start..]);
+    try this.escaped(text.part(plain_start, text.len));
     return .ok;
 };
 
@@ -729,7 +731,7 @@ is_punctuation := proc(c: u8) -> bool {
     return "\\`*_{}[]()#+-.!|<>~\"'"&.index_of_scalar(c) != null;
 };
 
-run_of := proc(text: *str, c: u8) -> usize {
+run_of := proc(text: *[]u8, c: u8) -> usize {
     n: usize = 0;
     while n < text.len and text[n]* == c { n += 1 }
     return n;
@@ -740,7 +742,7 @@ close_run := proc(text: *str, from: usize, n: usize) -> ?usize {
     i := from;
     while i < text.len {
         if text[i]* == '`' {
-            m := run_of(text[i..], '`');
+            m := run_of(text.part(i, text.len), '`');
             if m == n { return i }
             i += m;
         } else {
@@ -763,7 +765,7 @@ link_at := proc(text: *str, i: usize) -> ?Link {
             continue;
         }
         if c == '`' {
-            n := run_of(text[j..], '`');
+            n := run_of(text.part(j, text.len), '`');
             j = (close_run(text, j + n, n)? orelse return null) + n;
             continue;
         }
@@ -786,10 +788,10 @@ link_at := proc(text: *str, i: usize) -> ?Link {
         k += 1;
     }
     if k >= text.len { return null }
-    url := text[j + 2..k].trim(" "&);
+    url := text.part(j + 2, k).trim(" "&);
     // `(url "title")`: the title is dropped
-    if url.index_of(" \""&)? => q: { url = url[0..q] }
-    return Link{ .text = text[i + 1..j], .url = url, .end = k + 1 };
+    if url.index_of(" \""&)? => q: { url = url.part(0, q) }
+    return Link{ .text = text.part(i + 1, j), .url = url, .end = k + 1 };
 };
 
 Emphasis := struct { strong: bool, inner: *str, end: usize };
@@ -798,7 +800,7 @@ Emphasis := struct { strong: bool, inner: *str, end: usize };
 // at the edges of a word, so `snake_case_name` stays as it is.
 emphasis_at := proc(text: *str, i: usize) -> ?Emphasis {
     c := text[i]*;
-    n := run_of(text[i..], c);
+    n := run_of(text.part(i, text.len), c);
     if n > 2 { return null }
     open_end := i + n;
     if open_end >= text.len or text[open_end]* == ' ' { return null }
@@ -816,7 +818,7 @@ emphasis_at := proc(text: *str, i: usize) -> ?Emphasis {
                 j += n;
                 continue;
             }
-            return Emphasis{ .strong = n == 2, .inner = text[open_end..j], .end = after };
+            return Emphasis{ .strong = n == 2, .inner = text.part(open_end, j), .end = after };
         }
         j += 1;
     }

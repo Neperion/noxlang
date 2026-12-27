@@ -141,7 +141,9 @@ anything.
 **A string literal is a value.** `"abc"` has the type `str`, three
 bytes, like a `[3]u8`. A slice of it is `"abc"&`, a `*str`, which is
 what procedures take. The `&` you'll forget most is on literals passed
-as arguments: `name.eq("Ada"&)`.
+as arguments: `name.eq("Ada"&)`. Unlike Zig's `[]const u8`, a `str` is
+always valid UTF-8: a `*str` reads as a `*[]u8` anywhere, but bytes
+become text only through a check, `(*str).from(bytes)`.
 
 **Errors are ordinary unions.** There's no global error set, no
 inferred `!T`, and no `anyerror`. An error type is a union you declare,

@@ -105,7 +105,7 @@ ConfigError := union {
 setting := proc(config: *str, key: *str) -> Result(ConfigError, *str) {
     with lines := config.tokenize("\n"&) while lines mut&.next()? => line: {
         if line.starts_with(key) and line[key.len..].starts_with("="&) {
-            return line[key.len + 1..];
+            return line.part(key.len + 1, line.len);
         }
     }
     return .{ .missing = key };

@@ -82,11 +82,11 @@
       const parts = name ? [...document.querySelectorAll('pre.code[data-play]')].filter(p => p.dataset.play === name) : [pre];
       const a = document.createElement('a');
       a.href = play;
-      a.title = name ? `Open ${name}, all its parts, in the playground` : 'Open in the playground';
+      a.title = name ? `Run ${name}, all its parts, in the playground` : 'Run in the playground';
       a.setAttribute('aria-label', a.title);
       a.innerHTML = ICON.play;
       bar.appendChild(a);
-      pack(parts.map(program).join('\n')).then(z => { a.href = `${play}#code=${z}`; }, () => {});
+      pack(parts.map(program).join('\n')).then(z => { a.href = `${play}#code=${z}&run`; }, () => {});
     }
     pre.appendChild(bar);
   }

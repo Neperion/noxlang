@@ -95,6 +95,10 @@ SECTIONS := [
     ("blog"&, "Blog"&),
 ];
 
+// The site's own address; --base gives the one it is published at, if
+// another (before the domain is set up).
+home: *str = "https://noxlang.dev"&;
+
 main := proc() -> Result(Error) {
     arena := std.heap.ArenaAllocator.new(std.heap.allocator);
     defer arena mut&.drop();
@@ -106,20 +110,20 @@ main := proc() -> Result(Error) {
         .www = "."&,
         .out = "_site"&,
         .repo = "https://github.com/Neperion/nox"&,
-        .base = "https://noxlang.dev"&,
+        .base = home,
     };
     args := std.os.args();
     with i: usize = 1 while i + 1 < args.len {
         defer i += 2;
         name := args[i]*;
-        value := args[i + 1]*;
+        value := try (*str).parse(args[i + 1]*);
         if name.eq("--core"&) { site.core = value }
         else if name.eq("--www"&) { site.www = value }
         else if name.eq("--out"&) { site.out = value }
         else if name.eq("--repo"&) { site.repo = value }
         else if name.eq("--base"&) { site.base = value }
         else {
-            eprintln(f"site: unknown option {name}");
+            eprintln(f"site: unknown option {name#s}");
             std.os.exit(2);
         }
     }
@@ -143,25 +147,25 @@ Site.collect := proc(this: *mut Self) -> Result(Error) {
     a := this*.a;
     docs := try f"{this*.core}/docs".allocate(a);
     for path: in try this.files(docs) {
-        rel := path*[docs.len + 1..];
+        rel := path*.part(docs.len + 1, path*.len);
         if !rel.ends_with(".md"&) or rel.starts_with("blog/"&) { continue }   // the blogs come from blogs/
         out := rel;
         if rel.eq("README.md"&) {
             out = "docs.html"&;
         } else if rel.ends_with("README.md"&) {
-            out = try f"{rel[0..rel.len - 9]}index.html".allocate(a);
+            out = try f"{rel.part(0, rel.len - 9)}index.html".allocate(a);
         } else {
-            out = try f"{rel[0..rel.len - 3]}.html".allocate(a);
+            out = try f"{rel.part(0, rel.len - 3)}.html".allocate(a);
         }
         try this.add(.{ .src = path*, .as_doc = try f"docs/{rel}".allocate(a), .out = out, .section = section_of(out) });
     }
     content := try f"{this*.www}/content".allocate(a);
     for path: in try this.files(content) {
-        rel := path*[content.len + 1..];
+        rel := path*.part(content.len + 1, path*.len);
         if rel.eq("index.md"&) {
             try this.add(.{ .src = path*, .as_doc = "docs/index.md"&, .out = "index.html"&, .section = ""&, .home = true });
         } else if rel.ends_with(".md"&) {
-            out := try f"{rel[0..rel.len - 3]}.html".allocate(a);
+            out := try f"{rel.part(0, rel.len - 3)}.html".allocate(a);
             try this.add(.{ .src = path*, .as_doc = try f"docs/{rel}".allocate(a), .out = out, .section = section_of(out) });
         }
     }
@@ -200,10 +204,10 @@ Site.collect_blogs := proc(this: *mut Self) -> Result(Error) {
     if !fs.exists(this*.s, root) { return .ok }
     files := try this.files(root);
     for path: in files {
-        rel := path*[root.len + 1..];
+        rel := path*.part(root.len + 1, path*.len);
         if !rel.ends_with("/blog.md"&) { continue }
-        name := rel[0..rel.len - 8];
-        meta := try blogs.front_matter(a, try fs.read_file(this*.s, a, path*));
+        name := rel.part(0, rel.len - 8);
+        meta := try blogs.front_matter(a, try (*str).parse(try fs.read_file(this*.s, a, path*)));
         try this*.blogs mut&.append(a, Blog{ .name = name, .meta = meta });
         try this.add(.{
             .src = path*,
@@ -217,13 +221,13 @@ Site.collect_blogs := proc(this: *mut Self) -> Result(Error) {
         });
     }
     for path: in files {
-        rel := path*[root.len + 1..];
+        rel := path*.part(root.len + 1, path*.len);
         if !rel.ends_with(".md"&) or rel.ends_with("/blog.md"&) { continue }
         slash := rel.index_of_scalar('/')? orelse continue;
-        name := rel[0..slash];
+        name := rel.part(0, slash);
         b := this.blog_named(name)? orelse continue;
-        meta := try blogs.front_matter(a, try fs.read_file(this*.s, a, path*));
-        post := rel[slash + 1..rel.len - 3];
+        meta := try blogs.front_matter(a, try (*str).parse(try fs.read_file(this*.s, a, path*)));
+        post := rel.part(slash + 1, rel.len - 3);
         try this.add(.{
             .src = path*,
             .as_doc = try f"docs/blog/{name}/{post}.md".allocate(a),
@@ -250,7 +254,7 @@ Site.add := proc(this: *mut Self, page: Page) -> Result(AllocError) {
 };
 
 section_of := proc(out: *str) -> *str {
-    if out.index_of_scalar('/')? => i: { return out[0..i] }
+    if out.index_of_scalar('/')? => i: { return out.part(0, i) }
     return ""&;
 };
 
@@ -266,7 +270,7 @@ Site.files := proc(this: *mut Self, root: *str) -> Result(Error, *[]*str) {
         for c: in path {
             if c* == '\\' { c* = '/' }
         }
-        try list mut&.append(a, path);
+        try list mut&.append(a, try (*str).parse(path));     // (the site's own files: their names are text)
     }
     return list.elems;
 };
@@ -274,7 +278,7 @@ Site.files := proc(this: *mut Self, root: *str) -> Result(Error, *[]*str) {
 Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     a := this*.a;
     if page*.src.len == 0 { return .ok }       // made by write_blog
-    text := page*.text if page*.blog != null else try fs.read_file(this*.s, a, page*.src);
+    text := page*.text if page*.blog != null else try (*str).parse(try fs.read_file(this*.s, a, page*.src));
     doc := markdown.Doc.new(a, .{ .ctx = usize.from(this), .rewrite = rewrite& });
     // the examples of these pages are compiled by tests (core's tests/run.nox,
     // gen/check.nox), so every Nox block but a fragment opens in the playground
@@ -282,7 +286,7 @@ Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
         doc.play = .tested;
     }
     try doc mut&.render(text);
-    page*.body = doc.html&.as_str();
+    page*.body = doc.html.text;
     page*.toc = doc.toc.elems;
     page*.title = doc.title? orelse page*.out;
     if page*.is_index and page*.meta.title.len > 0 {
@@ -296,9 +300,9 @@ Site.inline_html := proc(this: *mut Self, text: *str) -> Result(Error, *str) {
     a := this*.a;
     doc := markdown.Doc.new(a, .{ .ctx = usize.from(this), .rewrite = rewrite& });
     try doc mut&.render(text);
-    html := doc.html&.as_str().trim_end("\n"&);
+    html := doc.html.text.trim_end("\n"&);
     if html.starts_with("<p>"&) and html.ends_with("</p>"&) {
-        return html[3..html.len - 4];
+        return html.part(3, html.len - 4);
     }
     return html;
 };
@@ -311,9 +315,11 @@ Site.inline_html := proc(this: *mut Self, text: *str) -> Result(Error, *str) {
 // blogs that way) becomes relative; anything else stays as it is.
 rewrite := proc(ctx: usize, a: Allocator, url: *str) -> Result(AllocError, *str) {
     this := (*mut Site).from(ctx);
-    if url.starts_with(this*.base) and url[this*.base.len..].starts_with("/"&) {
-        here := this*.pages.elems[this*.current];
-        return try f"{root_of(here*.out)}{url[this*.base.len + 1..]}".allocate(a);
+    for site: in [this*.base, home] {
+        if url.starts_with(site) and url[site.len..].starts_with("/"&) {
+            here := this*.pages.elems[this*.current];
+            return try f"{root_of(here*.out)}{url.part(site.len + 1, url.len)}".allocate(a);
+        }
     }
     for scheme: in ["http:"&, "https:"&, "mailto:"&, "#"&] {
         if url.starts_with(scheme) { return url }
@@ -321,12 +327,12 @@ rewrite := proc(ctx: usize, a: Allocator, url: *str) -> Result(AllocError, *str)
     path := url;
     fragment: *str = ""&;
     if url.index_of_scalar('#')? => i: {
-        path = url[0..i];
-        fragment = url[i..];
+        path = url.part(0, i);
+        fragment = url.part(i, url.len);
     }
     if path.len == 0 { return url }
     page := this*.pages.elems[this*.current];
-    dir := page*.as_doc[0..page*.as_doc.last_index_of_scalar('/')? orelse 0];
+    dir := page*.as_doc.part(0, page*.as_doc.last_index_of_scalar('/')? orelse 0);
     full := (try normalize(a, dir, path))? orelse return url;
     root := root_of(page*.out);
     if this*.by_doc&.get(full)? => n: {
@@ -335,7 +341,7 @@ rewrite := proc(ctx: usize, a: Allocator, url: *str) -> Result(AllocError, *str)
     // an example program opens in the playground, which has them all
     // (gen/play-bundle.sh)
     if full.starts_with("examples/"&) and full.ends_with(".nox"&) {
-        name := full["examples/"&.len..full.len - ".nox"&.len];
+        name := full.part("examples/"&.len, full.len - ".nox"&.len);
         if name.index_of_scalar('/') == null {
             return try f"{root}play.html#example={name}".allocate(a);
         }
@@ -364,7 +370,7 @@ normalize := proc(a: Allocator, dir: *str, path: *str) -> Result(AllocError, ?*s
 // "../" once per folder of `out`, to reach the top of the site.
 root_of := proc(out: *str) -> *str {
     depth := out.count("/"&);
-    return "../../../../"&[0..3 * depth];
+    return "../../../../"&.part(0, 3 * depth);
 };
 
 // ------------------------------------------------------------------ layout
@@ -424,7 +430,7 @@ decorate := proc(a: Allocator, out: *str, body: *str) -> Result(AllocError, *str
     end := at + close + gt;
     root := root_of(out);
     img := try f"<img class=\"aside-otus\" src=\"{root}brand/otus-{pose}.svg\" alt=\"{alt}\" title=\"{alt}\" width=\"160\" height=\"160\">".allocate(a);
-    parts: [3]*str = [body[0..end + 1], img, body[end + 1..]];
+    parts: [3]*str = [body.part(0, end + 1), img, body.part(end + 1, body.len)];
     return try parts&[..].join(a, ""&);
 };
 
@@ -435,7 +441,14 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
     title: *str = "Nox"& if page*.home else try f"{try blogs.xml_escape(a, page*.title)} · Nox".allocate(a);
     // 404.html is served at whatever address was missing (GitHub Pages):
     // its links start from the site's root, wherever that address is
-    base: *str = "<base href=\"/\">\n"& if page*.out.eq("404.html"&) else ""&;
+    // (the path of the site's address: "/", or "/noxlang/" for a project
+    // site of GitHub Pages)
+    base: *str = ""&;
+    if page*.out.eq("404.html"&) {
+        after_scheme := this*.base.part((this*.base.index_of("://"&)? orelse 0) + 3, this*.base.len);
+        path := after_scheme.part(after_scheme.index_of("/"&)? orelse after_scheme.len, after_scheme.len).trim_end("/"&);
+        base = try f"<base href=\"{path}/\">\n".allocate(a);
+    }
     try h.print(a, f"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n{base}<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"{root}style.css\">\n");
     if themed {
         try h.print(a, f"<link rel=\"stylesheet\" href=\"{root}blog/themes.css\">\n");
@@ -477,7 +490,7 @@ Site.finish := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(Erro
     try h.print(a, f"<footer>Nox is free software under the MIT licence. <a href=\"{this*.repo}\">Source</a> · <a href=\"{root}community.html\">Community</a> · <a href=\"{root}docs.html\">All documentation</a></footer>\n</body>\n</html>\n");
     path := try f"{this*.out}/{page*.out}".allocate(a);
     try make_dirs(this*.s, a, path);
-    try fs.write_file(this*.s, path, h.as_str());
+    try fs.write_file(this*.s, path, h*.text);
     return .ok;
 };
 
@@ -508,7 +521,7 @@ Site.write_blog := proc(this: *mut Self, page: *Page) -> Result(Error) {
         cut: usize = 0;
         if body.index_of("</h1>"&)? => i: { cut = i + 5 }
         try h mut&.append(a, "<div class=\"blog-post\">\n<main class=\"post\">\n<article>\n"&);
-        try h mut&.append(a, body[0..cut]);
+        try h mut&.append(a, body.part(0, cut));
         try h mut&.print(a, f"\n<p class=\"byline\"><img class=\"byline-otus\" src=\"{root}brand/otus-avatar.svg\" alt=\"\" width=\"36\" height=\"36\">");
         if page*.meta.date.len > 0 {
             try h mut&.print(a, f"<time datetime=\"{page*.meta.date}\">{try blogs.long_date(a, page*.meta.date)}</time> · ");
@@ -518,7 +531,7 @@ Site.write_blog := proc(this: *mut Self, page: *Page) -> Result(Error) {
             title := try this.inline_html(r*.title);
             try h mut&.print(a, f"<aside class=\"reply\"><span class=\"label\">In reply to</span> <a href=\"{r*.url}\">{title}</a><span class=\"by\">{r*.author}, {r*.year}</span></aside>\n");
         }
-        try h mut&.append(a, body[cut..]);
+        try h mut&.append(a, body.part(cut, body.len));
         try h mut&.append(a, "</article>\n</main>\n"&);
         about := this*.pages.elems[blog*.index];
         try h mut&.print(a, f"<aside class=\"about\"><p class=\"label\">About {blog*.meta.title}</p>\n{about*.body}{about_note()}");
@@ -616,7 +629,7 @@ Site.write_feeds := proc(this: *mut Self) -> Result(Error) {
         }
         theme := try f"{this*.www}/blogs/{blog*.name}/theme.css".allocate(a);
         if fs.exists(this*.s, theme) {
-            try css mut&.append(a, try fs.read_file(this*.s, a, theme));
+            try css mut&.append(a, try (*str).parse(try fs.read_file(this*.s, a, theme)));
             try css mut&.append(a, "\n"&);
         }
     }
@@ -627,7 +640,7 @@ Site.write_feeds := proc(this: *mut Self) -> Result(Error) {
     try this.feed("blog/"&, "Nox blogs"&, all.elems);
     path := try f"{this*.out}/blog/themes.css".allocate(a);
     try make_dirs(this*.s, a, path);
-    try fs.write_file(this*.s, path, css&.as_str());
+    try fs.write_file(this*.s, path, css.text);
     return .ok;
 };
 
@@ -649,7 +662,7 @@ Site.feed := proc(this: *mut Self, dir: *str, title: *str, posts: *[]usize) -> R
     try x mut&.append(a, "</feed>\n"&);
     path := try f"{this*.out}/{dir}feed.xml".allocate(a);
     try make_dirs(this*.s, a, path);
-    try fs.write_file(this*.s, path, x&.as_str());
+    try fs.write_file(this*.s, path, x.text);
     return .ok;
 };
 
@@ -722,7 +735,7 @@ make_dirs := proc(s: Stream, a: Allocator, path: *str) -> Result(Error) {
     i: usize = 0;
     while i < path.len {
         if path[i]* == '/' and i > 0 {
-            dir := path[0..i];
+            dir := path.part(0, i);
             if !fs.exists(s, dir) { try fs.make_dir(s, dir) }
         }
         i += 1;
@@ -735,7 +748,7 @@ Site.copy_static := proc(this: *mut Self) -> Result(Error) {
     root := try f"{this*.www}/static".allocate(a);
     for path: in try this.files(root) {
         bytes := try fs.read_file(this*.s, a, path*);
-        out := try f"{this*.out}/{path*[root.len + 1..]}".allocate(a);
+        out := try f"{this*.out}/{path*.part(root.len + 1, path*.len)}".allocate(a);
         try make_dirs(this*.s, a, out);
         try fs.write_file(this*.s, out, bytes);
     }

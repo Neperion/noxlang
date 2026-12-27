@@ -20,8 +20,12 @@
 //   num, str, esc (`\n` in a string), ip (`{...}` in an f-string),
 //   lbl   labels, com comments, op operators, pun brackets and commas
 //
-// Text the lexer rejects (an excerpt cut mid-string, say) is written
-// uncoloured.
+// What the lexer rejects costs its line the colours from there on (an
+// excerpt cut mid-string, a program being typed): a literal without its
+// end is still coloured as one.
+//
+// The playground's editor is coloured by this file too, built as
+// WebAssembly (gen/play-highlight.nox).
 std := import("std.nox");
 using std.prelude;
 lexer := import("../core/compiler/lexer.nox");
@@ -40,11 +44,11 @@ escape := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError)
             '"' do { entity = "&quot;"& }
             else { continue }
         }
-        try out.append(a, text[start..i]);
+        try out.append(a, text.part(start, i));
         try out.append(a, entity);
         start = i + 1;
     }
-    try out.append(a, text[start..]);
+    try out.append(a, text.part(start, text.len));
     return .ok;
 };
 
@@ -59,7 +63,7 @@ span := proc(a: Allocator, out: *mut String, name: *str, text: *str) -> Result(A
 // ---- Nox
 
 nox_code := proc(a: Allocator, out: *mut String, source: *str) -> Result(AllocError) {
-    tokens := lexer.tokenize(a, source).ok orelse return escape(a, out, source);
+    tokens := try tokens_of(a, source);
     // Walk the source line by line; the tokens come in order, so each one
     // is found by searching its text from where the last one ended.
     next: usize = 0;                  // the first token not written yet
@@ -77,22 +81,83 @@ nox_code := proc(a: Allocator, out: *mut String, source: *str) -> Result(AllocEr
                 break;
             }
             found := line[at..].index_of(t*.text)? orelse break;
-            try gap(a, out, line[at..at + found]);
+            try gap(a, out, line.part(at, at + found));
             try token(a, out, tokens, n);
             at += found + t*.text.len;
         }
-        try gap(a, out, line[at..]);
+        try rest(a, out, line.part(at, line.len));
         line_no += 1;
     }
     return .ok;
+};
+
+// The tokens of `source`. When the lexer rejects it, the lines are read
+// one by one (no token spans two), and one with a mistake only up to it.
+tokens_of := proc(a: Allocator, source: *str) -> Result(AllocError, *[]lexer.Token) {
+    switch lexer.tokenize(a, source) {
+        .ok => tokens: do { return tokens }
+        .err => e: do {
+            if e.alloc => failed: {
+                return .{ .err = failed };
+            }
+        }
+    }
+    tokens: List(lexer.Token) = .{ };
+    line_no: u32 = 0;
+    with lines := source.split("\n"&) while lines mut&.next()? => line: {
+        good := line;
+        while true {
+            switch lexer.tokenize_lines(a, a, good, line_no) {
+                .ok => found: do {
+                    try tokens mut&.extend(a, found[0..found.len - 1]);      // (without the `.eof`)
+                    break;
+                }
+                .err => e: do {
+                    switch e {
+                        .alloc => failed: do { return .{ .err = failed } }
+                        .syntax => d: do { good = before_column(good, d.col) }
+                    }
+                }
+            }
+        }
+        line_no += 1;
+    }
+    return tokens.elems;
+};
+
+// The text of a line before its column `col` (from 1, in code points).
+before_column := proc(line: *str, col: u32) -> *str {
+    n: u32 = 1;
+    for c: in line, i: in 0.. {
+        if c* & 0xc0 != 0x80 {
+            if n == col {
+                return line.part(0, i);
+            }
+            n += 1;
+        }
+    }
+    return line.part(0, 0);
+};
+
+// What follows a line's last token: nothing or a comment, or what the
+// lexer rejected.
+rest := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError) {
+    body := text.trim_start(" \t\r"&);
+    for quote: in ["\""&, "f\""&, "'"&, "`"&] {
+        if body.starts_with(quote) {
+            try escape(a, out, text.part(0, text.len - body.len));
+            return quoted(a, out, body);
+        }
+    }
+    return gap(a, out, text);
 };
 
 // What lies between two tokens: spaces, and maybe a comment to the end of
 // the line.
 gap := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError) {
     if text.index_of("//"&)? => i: {
-        try escape(a, out, text[0..i]);
-        return span(a, out, "com"&, text[i..]);
+        try escape(a, out, text.part(0, i));
+        return span(a, out, "com"&, text.part(i, text.len));
     }
     return escape(a, out, text);
 };
@@ -283,17 +348,17 @@ quoted := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError)
         c := text[i]*;
         if c == '\\' and i + 1 < text.len {
             end := escape_end(text, i);
-            try escape(a, out, text[start..i]);
-            try span(a, out, "esc"&, text[i..end]);
+            try escape(a, out, text.part(start, i));
+            try span(a, out, "esc"&, text.part(i, end));
             start = end;
             i = end;
         } else if f and c == '{' and i + 1 < text.len and text[i + 1]* == '{' {
             i += 2;                     // `{{` is a brace
         } else if f and c == '{' {
             close := interpolation_end(text, i)? orelse break;
-            try escape(a, out, text[start..i]);
+            try escape(a, out, text.part(start, i));
             try out.append(a, "</span>"&);
-            try interpolation(a, out, text[i + 1..close]);
+            try interpolation(a, out, text.part(i + 1, close));
             try out.append(a, "<span class=\"str\">"&);
             start = close + 1;
             i = close + 1;
@@ -301,7 +366,7 @@ quoted := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError)
             i += 1;
         }
     }
-    try escape(a, out, text[start..]);
+    try escape(a, out, text.part(start, text.len));
     try out.append(a, "</span>"&);
     return .ok;
 };
@@ -310,13 +375,18 @@ quoted := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocError)
 escape_end := proc(text: *str, i: usize) -> usize {
     kind := text[i + 1]*;
     if kind == 'x' {
-        return min(i + 4, text.len);
+        end := min(i + 4, text.len);
+        return end if text.is_boundary(end) else i + 2;
     }
     if kind == 'u' {
         close := text[i..].index_of_scalar('}')? orelse return i + 2;
         return i + close + 1;
     }
-    return i + 2;
+    end := i + 2;                       // (the whole of a character that takes several bytes)
+    while end < text.len and text[end]* & 0xc0 == 0x80 {
+        end += 1;
+    }
+    return end;
 };
 
 min := proc(x: usize, y: usize) -> usize {
@@ -353,8 +423,8 @@ interpolation := proc(a: Allocator, out: *mut String, inner: *str) -> Result(All
     expr := inner;
     spec: *str = ""&;
     if inner.last_index_of_scalar('#')? => h: {
-        expr = inner[0..h];
-        spec = inner[h..];
+        expr = inner.part(0, h);
+        spec = inner.part(h, inner.len);
     }
     try nox_code(a, out, expr);
     if spec.len > 0 {
@@ -388,7 +458,7 @@ messages := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocErro
             continue;
         }
         body := l.trim_start(" "&);
-        try escape(a, out, l[0..l.len - body.len]);
+        try escape(a, out, l.part(0, l.len - body.len));
         if try headed(a, out, body, "error return trace:"&, "de"&) {
             continue;
         }
@@ -412,13 +482,13 @@ messages := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocErro
         }
         if body.starts_with("at "&) and body.index_of_scalar(':') != null {
             try span(a, out, "dm"&, "at "&);
-            try span(a, out, "loc"&, body[3..]);
+            try span(a, out, "loc"&, body.part(3, body.len));
             continue;
         }
         if body.starts_with("test "&) {
             if body.index_of(" ... "&)? => dots: {
-                try escape(a, out, body[0..dots + 5]);
-                verdict := body[dots + 5..];
+                try escape(a, out, body.part(0, dots + 5));
+                verdict := body.part(dots + 5, body.len);
                 good := verdict.starts_with("ok"&) or verdict.starts_with("PASS"&);
                 try span(a, out, "dok"& if good else "de"&, verdict);
                 continue;
@@ -450,7 +520,7 @@ headed := proc(a: Allocator, out: *mut String, body: *str, head: *str, name: *st
     }
     try span(a, out, name, head);
     in_code := false;                   // between backticks
-    with parts := body[head.len..].split("`"&) while parts mut&.next()? => part: {
+    with parts := body.part(head.len, body.len).split("`"&) while parts mut&.next()? => part: {
         if in_code {
             try out.append(a, "<span class=\"dq\">`"&);
             try nox_code(a, out, part);
@@ -497,7 +567,7 @@ shell_line := proc(a: Allocator, out: *mut String, line: *str, command_first: bo
             continue;
         }
         if c == '#' {
-            return span(a, out, "com"&, line[i..]);
+            return span(a, out, "com"&, line.part(i, line.len));
         }
         end := i;
         if c == '"' or c == '\'' {
@@ -506,12 +576,12 @@ shell_line := proc(a: Allocator, out: *mut String, line: *str, command_first: bo
                 end += 1;
             }
             end = min(end + 1, line.len);
-            try span(a, out, "str"&, line[i..end]);
+            try span(a, out, "str"&, line.part(i, end));
         } else {
             while end < line.len and line[end]* != ' ' {
                 end += 1;
             }
-            word := line[i..end];
+            word := line.part(i, end);
             if word.eq("$"&) {
                 try span(a, out, "dm"&, word);
             } else if want_command {
@@ -646,7 +716,7 @@ foreign := proc(a: Allocator, out: *mut String, name: *str, text: *str) -> Resul
         c := text[i]*;
         rest := text[i..];
         if c == '\n' or c == ' ' or c == '\t' {
-            try escape(a, out, text[i..i + 1]);
+            try escape(a, out, text.part(i, i + 1));
             if c == '\n' {
                 line_start = true;
             }
@@ -660,42 +730,42 @@ foreign := proc(a: Allocator, out: *mut String, name: *str, text: *str) -> Resul
             while end < text.len and text[end]* != '\n' {
                 end += 1;
             }
-            try span(a, out, "str"& if c == '\\' else "com"&, text[i..end]);
+            try span(a, out, "str"& if c == '\\' else "com"&, text.part(i, end));
         } else if lang.block_comments and rest.starts_with("/*"&) {
             end = (rest[2..].index_of("*/"&)? orelse rest.len - 4) + i + 4;
-            try span(a, out, "com"&, text[i..min(end, text.len)]);
+            try span(a, out, "com"&, text.part(i, min(end, text.len)));
             end = min(end, text.len);
         } else if lang.directives and at_start and c == '#' {
             while end < text.len and is_word_char(text[end]*) {
                 end += 1;
             }
-            try span(a, out, "kd"&, text[i..end]);
+            try span(a, out, "kd"&, text.part(i, end));
             // `<stdio.h>` after `#include`
             j := end;
             while j < text.len and text[j]* == ' ' {
                 j += 1;
             }
             if j < text.len and text[j]* == '<' {
-                try escape(a, out, text[end..j]);
+                try escape(a, out, text.part(end, j));
                 end = j;
                 while end < text.len and text[end]* != '>' and text[end]* != '\n' {
                     end += 1;
                 }
                 end = min(end + 1, text.len);
-                try span(a, out, "str"&, text[j..end]);
+                try span(a, out, "str"&, text.part(j, end));
             }
         } else if lang.attributes and (rest.starts_with("#["&) or rest.starts_with("#!["&)) {
             while end < text.len and text[end]* != ']' and text[end]* != '\n' {
                 end += 1;
             }
             end = min(end + 1, text.len);
-            try span(a, out, "bi"&, text[i..end]);
+            try span(a, out, "bi"&, text.part(i, end));
         } else if c == '"' {
             end = quote_end(text, i, '"', true);
-            try span(a, out, "str"&, text[i..end]);
+            try span(a, out, "str"&, text.part(i, end));
         } else if c == '`' and lang.raw_backquote {
             end = quote_end(text, i, '`', false);
-            try span(a, out, "str"&, text[i..end]);
+            try span(a, out, "str"&, text.part(i, end));
         } else if c == '\'' {
             // a character, or Rust's lifetime `'a`
             char_end := quote_end(text, i, '\'', true);
@@ -703,29 +773,29 @@ foreign := proc(a: Allocator, out: *mut String, name: *str, text: *str) -> Resul
                 while end < text.len and is_word_char(text[end]*) {
                     end += 1;
                 }
-                try span(a, out, "lbl"&, text[i..end]);
+                try span(a, out, "lbl"&, text.part(i, end));
             } else {
                 end = char_end;
-                try span(a, out, "str"&, text[i..end]);
+                try span(a, out, "str"&, text.part(i, end));
             }
         } else if c >= '0' and c <= '9' {
             while end < text.len and (is_word_char(text[end]*) or text[end]* == '.' and !text[end..].starts_with(".."&)) {
                 end += 1;
             }
-            try span(a, out, "num"&, text[i..end]);
+            try span(a, out, "num"&, text.part(i, end));
         } else if c == '@' and lang.builtins and end < text.len and is_word_start(text[end]*) {
             while end < text.len and is_word_char(text[end]*) {
                 end += 1;
             }
-            try span(a, out, "bi"&, text[i..end]);
+            try span(a, out, "bi"&, text.part(i, end));
         } else if is_word_start(c) {
             while end < text.len and is_word_char(text[end]*) {
                 end += 1;
             }
-            word := text[i..end];
+            word := text.part(i, end);
             if lang.macros and end < text.len and text[end]* == '!' and !text[end..].starts_with("!="&) {
                 end += 1;
-                try span(a, out, "fn"&, text[i..end]);
+                try span(a, out, "fn"&, text.part(i, end));
             } else if listed(lang.control, word) {
                 try span(a, out, "kw"&, word);
             } else if listed(lang.declaring, word) {
@@ -742,9 +812,9 @@ foreign := proc(a: Allocator, out: *mut String, name: *str, text: *str) -> Resul
                 try escape(a, out, word);
             }
         } else if c == '(' or c == ')' or c == '[' or c == ']' or c == '{' or c == '}' or c == ',' or c == ';' or c == '.' {
-            try span(a, out, "pun"&, text[i..end]);
+            try span(a, out, "pun"&, text.part(i, end));
         } else {
-            try span(a, out, "op"&, text[i..end]);
+            try span(a, out, "op"&, text.part(i, end));
         }
         i = end;
     }

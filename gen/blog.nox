@@ -34,13 +34,13 @@ front_matter := proc(a: Allocator, text: *str) -> Result(AllocError, Meta) {
     if !text.starts_with("---\n"&) {
         return meta;
     }
-    rest := text[4..];
+    rest := text.part(4, text.len);
     end := rest.index_of("\n---\n"&)? orelse return meta;
-    meta.body = rest[end + 5..];
-    with lines := rest[0..end].split("\n"&) while lines mut&.next()? => line: {
+    meta.body = rest.part(end + 5, rest.len);
+    with lines := rest.part(0, end).split("\n"&) while lines mut&.next()? => line: {
         colon := line.index_of(": "&)? orelse continue;
-        key := line[0..colon];
-        value := line[colon + 2..].trim(" "&);
+        key := line.part(0, colon);
+        value := line.part(colon + 2, line.len).trim(" "&);
         if key.eq("title"&) {
             meta.title = value;
         } else if key.eq("tagline"&) {
@@ -82,8 +82,8 @@ long_date := proc(a: Allocator, date: *str) -> Result(AllocError, *str) {
     if month < 1 or month > 12 {
         return date;
     }
-    day := date[9..10] if date[8]* == '0' else date[8..10];
-    return try f"{day} {MONTHS[month - 1]} {date[0..4]}".allocate(a);
+    day := date.part(9, 10) if date[8]* == '0' else date.part(8, 10);
+    return try f"{day} {MONTHS[month - 1]} {date.part(0, 4)}".allocate(a);
 };
 
 // `text` with `& < > "` as entities, for HTML and XML alike.
@@ -99,10 +99,10 @@ xml_escape := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
             '"' do { entity = "&quot;"& }
             else { continue }
         }
-        try out mut&.append(a, text[start..i]);
+        try out mut&.append(a, text.part(start, i));
         try out mut&.append(a, entity);
         start = i + 1;
     }
-    try out mut&.append(a, text[start..]);
-    return out&.as_str();
+    try out mut&.append(a, text.part(start, text.len));
+    return out.text;
 };

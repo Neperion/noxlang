@@ -41,7 +41,7 @@ Nox:
 std := import("std.nox");
 using std.prelude;
 
-Count := struct { word: *str, n: u64 };
+Count := struct { word: *[]u8, n: u64 };   // words as bytes, as read
 
 main := proc() -> Result(Error) {
     arena := std.heap.ArenaAllocator.new(std.heap.allocator);
@@ -54,7 +54,7 @@ main := proc() -> Result(Error) {
     text := try stdin.reader mut&.read_to_end(a);
     std.ascii.lower_in_place(text);
 
-    counts: HashMap(*str, u64) = .{ };
+    counts: HashMap(*[]u8, u64) = .{ };
     with words := text.tokenize(" \t\r\n"&) while words mut&.next()? => w: {
         r := try counts mut&.get_or_put(a, w);
         if !r.found_existing { r.value* = 0 }
@@ -73,7 +73,7 @@ main := proc() -> Result(Error) {
     stdout := std.io.stdout.writer(s, out_buffer mut&);
     out := stdout.writer mut&;
     for c: in list.elems {
-        try out.print(f"{c*.word} {c*.n}\n");
+        try out.print(f"{c*.word#s} {c*.n}\n");
     }
     try out.flush();
     return .ok;
