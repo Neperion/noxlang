@@ -255,7 +255,7 @@ every comparator and callback pays it.
 In Nox, `twice := proc(n: i32) -> i32 { ... };` declares a procedure the
 way `limit := 100;` declares a number, and the same literal goes inline
 where a value is wanted, as the comparison handed to `sort_by` in
-[Why Nox](../../why.md#generics-that-say-what-they-need).
+[the post on sorting](sorting.md).
 A literal can use the locals around it while the enclosing procedure
 runs, and can't be stored past it. That's the half of closures that
 needs no lifetimes, as [the feature budget](feature-budget.md) explains.
@@ -265,10 +265,30 @@ place to look for what a file offers.
 
 ## `errdefer`, a keyword for one kind of exit
 
-[Why Nox](../../why.md#cleanup-you-can-call-off) shows the case that
-matters: `errdefer` frees a value, then a later step hands the value to
-someone else, then a step after that fails. The cleanup still runs, and
-the program crashes when the new owner cleans up.
+`errdefer` frees a value when the function fails later on. That is right
+until something else takes the value over. After that, a later error
+still runs it:
+
+```zig
+// Copies `name` into `names`, which owns the copy from then on.
+fn add(a: Allocator, names: *std.ArrayList([]u8), name: []const u8) !void {
+    const copy = try a.dupe(u8, name);
+    errdefer a.free(copy);
+    try names.append(a, copy); // `names` owns the copy now
+    try log(names); // if this fails, the errdefer frees what `names` holds
+}
+```
+
+When `log` fails, the copy is freed while the list still holds it, and
+the program crashes when the list is cleaned up:
+
+```text
+add: LogFull
+Segmentation fault at address 0x7f941e9c0000
+handoff.zig:22:37: 0x11e4880 in main (handoff.zig)
+        for (names.items) |n| a.free(n);
+                                    ^
+```
 
 Zig's standard library knows. It has a line for exactly that
 situation, `errdefer comptime unreachable;`, used fifteen times. It
@@ -279,10 +299,50 @@ error. Code that fails by returning `null` or `false`, or by breaking
 out of a loop, gets nothing from it.
 
 Nox has no `errdefer`. A `defer` can have a label, and `break` with that
-label cancels it, on the line where ownership moves. Several defers can
-share a label, and one `break` cancels them all, so a setup that
-acquires two things reads like Zig's run of `errdefer`s, plus one line
-that says where it's done. And it works for every way out, including
+label cancels it, on the line where ownership moves:
+
+```nox
+std := import("std.nox");
+using std.prelude;
+
+AddError := union { alloc: std.mem.AllocError, log_full: };
+
+log := proc(names: *List(*mut str)) -> Result(AddError) {
+    if names.len() > 1 { return .log_full }
+    return .ok;
+};
+
+// Copies `name` into `names`, which owns the copy from then on.
+add := proc(a: Allocator, names: *mut List(*mut str), name: *str) -> Result(AddError) {
+    copy := try a.dupe_str(name);
+    @undo defer a.free(copy);
+    try names.append(a, copy);
+    break @undo;                       // `names` owns the copy now
+    try log(names);                    // a failure here leaves it there
+    return .ok;
+};
+
+main := proc() -> Result(Error) {
+    gpa := std.heap.DebugAllocator.new(std.heap.allocator);
+    a := gpa mut&.allocator();
+    names: List(*mut str) = .{ };
+    defer {
+        for n: in names.elems { a.free(n*) }
+        names mut&.drop(a);
+    }
+    _ = add(a, names mut&, "Ada"&);
+    if add(a, names mut&, "Grace"&).err => e: { println(f"add: {e}") }
+    return .ok;
+};
+```
+
+```output
+add: .log_full
+```
+
+Several defers can share a label, and one `break` cancels them all, so a
+setup that acquires two things reads like Zig's run of `errdefer`s, plus
+one line that says where it's done. And it works for every way out, including
 this procedure, which fails with `null`:
 
 ```nox
@@ -327,9 +387,21 @@ Zig has 46 keywords and 128 builtins in a namespace of their own,
 marked with `@`. Kladov likes them because each cast gets a name of its
 own, and Nox agrees that a cast should have a name. In Nox the name lives
 on the type: `u8.from(n)`, `u32.truncate(x)`, `T.size`, `T.fields`,
-declared in `lib/builtin.nox`, a file you can read. The difference is
-largest where Zig is at its most powerful. Here's a procedure that
-prints any struct, booleans as yes or no:
+declared in `lib/builtin.nox`, a file you can read:
+
+| Zig | Nox |
+|---|---|
+| `@sizeOf(T)`, `@alignOf(T)`, `@typeName(T)` | `T.size`, `T.align`, `T.name` |
+| `@TypeOf(x)` | `x.type` |
+| `@typeInfo(T).@"struct".field_names`, `.field_types` | `T.fields` |
+| `inline for (info.field_names, info.field_types) \|name, F\|` | `for f: in T.fields` |
+| `@intCast(x)`, `@floatFromInt(x)`, `@ptrFromInt(x)`, `@intFromPtr(p)` | `T.from(x)`, checked when it can fail |
+| `@truncate(x)`, `@bitCast(x)`, `@constCast(p)` | `T.truncate(x)`, `T.bitcast(x)`, `T.unconst(p)` |
+| `@hasDecl(T, "f")`, `@hasField(T, "f")` | `T.has.decl("f")`, `T.has.field("f")` |
+| `pub` on each declaration | one `export { ... }` list per file |
+
+The difference is largest where Zig is at its most powerful. Here's a
+procedure that prints any struct, booleans as yes or no:
 
 ```zig
 fn dump(value: anytype) void {
