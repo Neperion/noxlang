@@ -1,0 +1,43 @@
+// The playground's colours: gen/highlight.nox as a WebAssembly module, so
+// that the editor and the rest of the site have the same ones.
+//
+//   nox build gen/play-highlight.nox --target wasm32-freestanding -O small -o _site/play/highlight.wasm
+//
+// The page (static/play/play.js) writes the program's text to the memory
+// `source(length)` gives, calls `colour()` for the length of its HTML and
+// reads that from `html()`. The next `source` frees both.
+std := import("std.nox");
+using std.prelude;
+highlight := import("highlight.nox");
+
+static memory: ?std.heap.ArenaAllocator = null;
+static text: *mut []u8 = []mut&;
+static result: *str = ""&;
+
+main := proc() {
+    memory = std.heap.ArenaAllocator.new(std.heap.wasm_allocator);
+};
+
+// Room for `length` bytes of UTF-8.
+extern source := proc(length: usize) -> [*mut]u8 {
+    arena := memory? mut&;
+    arena.reset(.retain_capacity);
+    result = ""&;
+    text = arena.allocator().alloc(u8, length).ok orelse []mut&;
+    return text.ptr;
+};
+
+// Nox source in `source`'s memory to HTML: its length in bytes.
+extern colour := proc() -> usize {
+    code := (*str).parse(text).ok orelse return 0;
+    out: String = .{ };
+    if highlight.nox_code(memory? mut&.allocator(), out mut&, code).err => _ {
+        return 0;
+    }
+    result = out.text;
+    return result.len;
+};
+
+extern html := proc() -> [*]u8 {
+    return result.ptr;
+};

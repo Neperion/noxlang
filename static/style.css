@@ -170,7 +170,7 @@ main.play { padding: 1rem 1.5rem 2rem; max-width: 1500px; margin: 0 auto; }
 .play-bar h1 { font-size: 1.4rem; margin: 0 .8rem 0 0; }
 .play-bar select, .play-bar button, #play-tabs button { font: inherit; font-size: .9rem; color: var(--fg); background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .7rem; min-height: 2.2rem; cursor: pointer; }
 .play-bar button:hover, .play-bar select:hover { border-color: var(--accent); }
-#play-format { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+#play-run { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 #play-status { color: var(--muted); font-size: .85rem; }
 #play-otus { margin-left: auto; width: 56px; height: 56px; margin-block: -8px; }
 .play-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; height: calc(100vh - 13rem); min-height: 24rem; }
@@ -182,10 +182,16 @@ main.play { padding: 1rem 1.5rem 2rem; max-width: 1500px; margin: 0 auto; }
 .play-edit:focus-within { border-color: var(--accent); }
 .play-edit textarea::selection { background: var(--accent-soft); color: transparent; }
 .play-out { display: flex; flex-direction: column; min-height: 0; }
-#play-tabs { display: flex; gap: .3rem; margin-bottom: .4rem; }
+#play-tabs select { margin-left: auto; font: inherit; font-size: .85rem; color: var(--fg); background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .5rem; }
+#play-tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .4rem; }
 #play-tabs button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); font-weight: 600; }
 .play-view { flex: 1; margin: 0; overflow: auto; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; font-family: var(--mono); font-size: .82rem; line-height: 1.45; white-space: pre; }
+.play-view[hidden], #play-target[hidden] { display: none; }
 .play-view a.loc { cursor: pointer; }
+.play-view .play-err { color: var(--muted); }
+#play-stdin { margin-top: .5rem; font-size: .9rem; }
+#play-stdin summary { cursor: pointer; color: var(--muted); }
+#play-stdin textarea { width: 100%; box-sizing: border-box; margin-top: .3rem; padding: .5rem .8rem; font-family: var(--mono); font-size: .82rem; color: var(--fg); background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
 .play-note { color: var(--muted); font-size: .88rem; max-width: 60rem; margin: .9rem 0 0; }
 kbd { font-family: var(--mono); font-size: .8em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; }
 @media (max-width: 800px) {

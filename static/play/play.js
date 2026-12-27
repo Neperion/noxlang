@@ -1,48 +1,38 @@
-// The playground page: an editor, and what the compiler says about the
-// program, run by worker.js (the compiler as WebAssembly, in the browser).
+// The playground page: an editor, what the compiler says about the
+// program (worker.js runs the compiler, built as WebAssembly), and what the
+// program prints (the compiler makes a WebAssembly program of it, which
+// run.js runs). The colours are the site's: highlight.wasm is
+// gen/highlight.nox. All of it happens in the browser.
 {
   const $ = id => document.getElementById(id);
   const src = $('play-src'), hl = $('play-hl'), view = $('play-view'), status = $('play-status');
   const pick = $('play-example'), target = $('play-target');
   const NAMES = { hello: 'Hello', primes: 'Primes', mistakes: 'Three mistakes', list: 'A generic list', calc: 'A calculator', wordfreq: 'Word frequencies' };
-  const KW = new Set('and break by compl continue defer do else for if in or orelse return switch try while with'.split(' '));
-  const KD = new Set('align export extern linksection mut namespace noalias proc static struct union using volatile'.split(' '));
-  const CST = new Set('false null true undefined'.split(' '));
-  const TY = new Set('Self bool f128 f16 f32 f64 f80 i128 i16 i32 i64 i8 int isize str type u128 u16 u32 u64 u8 usize'.split(' '));
   const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const span = (cls, t) => `<span class="${cls}">${esc(t)}</span>`;
+  const enc = new TextEncoder(), dec = new TextDecoder();
 
-  // Nox to HTML, with the site's token classes (gen/highlight.nox names them)
-  const TOKEN = /(\/\/[^\n]*)|(f?"(?:\\.|[^"\\\n])*"?|`[^`\n]*`?|'(?:\\.|[^'\\\n])+')|(\b(?:0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b)|(@"[^"\n]*"|[A-Za-z_][A-Za-z0-9_]*)|(\s+)|([()[\]{},;])|(.)/g;
+  // Nox to HTML with the site's token classes (gen/play-highlight.nox);
+  // plain text until the module is here.
+  let colours = null;
   function nox(text) {
-    let out = '', m, prev = '';
-    TOKEN.lastIndex = 0;
-    while ((m = TOKEN.exec(text))) {
-      const [t, com, str, num, word, space, pun] = m;
-      if (com) out += span('com', t);
-      else if (str) out += span('str', t);
-      else if (num) out += span('num', t);
-      else if (word) {
-        const rest = text.slice(TOKEN.lastIndex);
-        let cls = '';
-        if (KW.has(t)) cls = 'kw';
-        else if (KD.has(t)) cls = 'kd';
-        else if (CST.has(t) || prev === '.' && /^[a-z_]/.test(t) && /^\s*(=>|do\b|,|\)|$)/.test(rest)) cls = 'cst';
-        else if (TY.has(t) || /^[A-Z][a-z0-9]/.test(t) || /^[A-Z]$/.test(t)) cls = 'ty';
-        else if (/^[A-Z][A-Z0-9_]+$/.test(t)) cls = 'cst';
-        else if (t === 'import' || t === 'builtin') cls = 'bi';
-        else if (t === 'this') cls = 'self';
-        else if (/^\s*:=\s*proc\b/.test(rest)) cls = 'fn def';
-        else if (/^\s*(:=|:\s)/.test(rest) && prev !== '.') cls = 'def';
-        else if (/^\s*\(/.test(rest)) cls = 'fn';
-        else if (prev === '.') cls = 'fld';
-        out += cls ? span(cls, t) : esc(t);
-      } else if (space) out += t;
-      else if (pun) out += span('pun', t);
-      else out += span('op', t);
-      if (!space) prev = t;
-    }
-    return out;
+    if (!colours) return esc(text);
+    try {
+      const code = enc.encode(text);
+      const at = colours.source(code.length);
+      new Uint8Array(colours.memory.buffer, at, code.length).set(code);
+      const length = colours.colour();
+      return dec.decode(new Uint8Array(colours.memory.buffer, colours.html(), length));
+    } catch { return esc(text); }
+  }
+  async function loadColours() {
+    try {
+      const bytes = await (await fetch('play/highlight.wasm')).arrayBuffer();
+      const { instance } = await WebAssembly.instantiate(bytes, { nox: { write() {} } });
+      instance.exports.main();
+      colours = instance.exports;
+      paint();
+    } catch {}
   }
 
   // compiler messages: `error:` lines, carets, and `main.nox:4:14` links into the editor
@@ -75,14 +65,14 @@
   const cview = t => esc(t).replace(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\\n])*")|\b(u?int(?:8|16|32|64)_t|size_t)\b/g, (m, com, str, ty) => com ? `<span class="com">${com}</span>` : str ? `<span class="str">${str}</span>` : `<span class="ty">${ty}</span>`).replace(C_WORDS, '<span class="kw">$1</span>');
 
   // ---------------------------------------------------------------- the worker
-  let worker, ready = false, next = 0, waiting = new Map(), examples = {};
+  let worker, ready = false, next = 0, waiting = new Map(), examples = {}, runFirst = /^#.*&run$/.test(location.hash);
   function start() {
     ready = false;
     worker = new Worker('play/worker.js');
     worker.onmessage = e => {
       const m = e.data;
       if (m.failed) { status.textContent = `The compiler didn't load: ${m.failed}`; return; }
-      if (m.ready) { ready = true; examples = m.examples; menu(); status.textContent = 'Ready'; refresh(); return; }
+      if (m.ready) { ready = true; examples = m.examples; menu(); about(m.version); status.textContent = 'Ready'; refresh(); if (runFirst) { runFirst = false; run(); } return; }
       const done = waiting.get(m.id);
       if (done) { waiting.delete(m.id); done(m); }
     };
@@ -100,14 +90,24 @@
   }
 
   // ---------------------------------------------------------------- the views
-  let tab = 'check', allC = false, shown = '', timer = 0;
+  let tab = 'check', allC = false, shown = '', checked = '', timer = 0;
   const tabs = [...document.querySelectorAll('#play-tabs button')];
   // Otus beside the status: reading while the compiler works, then how it went
   const otus = $('play-otus');
-  const OTUS = { reading: 'Otus is reading', 'tests-pass': 'No problems', 'does-not-compile': "This doesn't compile", unsafe: 'This program turns checks off or uses unsafe operations' };
+  const OTUS = { reading: 'Otus is reading', 'tests-pass': 'No problems', panics: 'It went wrong', 'does-not-compile': "This doesn't compile", unsafe: 'This program turns checks off or uses unsafe operations' };
   const pose = kind => { if (!otus) return; otus.src = otus.src.replace(/otus-[a-z-]+\.svg$/, `otus-${kind}.svg`); otus.title = OTUS[kind]; };
+  // the count of errors and warnings on the Problems tab, whatever tab is open
+  const count = text => { const m = text.match(/^(\d+) errors?\b/m); return m ? +m[1] : (text.match(/: warning: /g) || []).length; };
   async function refresh() {
     if (!ready) return;
+    if (tab === 'run') {
+      const text = src.value, key = `${target.value} ${text}`;
+      if (key === checked) return;
+      checked = key;
+      const r = await compile(['check', 'main.nox', '--target', target.value]);
+      if (key === checked) problems(r);
+      return;
+    }
     const key = `${tab} ${target.value} ${allC} ${src.value}`;
     if (key === shown) return;
     shown = key;
@@ -116,29 +116,108 @@
     let r, html;
     if (tab === 'check') {
       r = await compile(['check', 'main.nox', ...t]);
-      html = r.code === 0 ? `<span class="dok">No problems.</span> The program type-checks for ${esc(target.value)}.` : messages(r.err || r.out);
+      const said = r.code === 0 ? r.err.trim() : r.err || r.out;
+      html = said ? messages(said) : `<span class="dok">No problems.</span> The program type-checks for ${esc(target.value)}.`;
     } else if (tab === 'audit') {
       r = await compile(['audit', 'main.nox', ...t]);
       html = r.code === 0 ? messages(r.out || 'no unsafe sites') : messages(r.err || r.out);
     } else {
       r = await compile(['c', 'main.nox', ...t, '-o', 'main.c'], ['main.c']);
-      const c = r.files['main.c'];
+      const c = r.files['main.c'] && dec.decode(r.files['main.c']);
       if (r.code !== 0 || c === undefined) html = messages(r.err || r.out);
       else {
         const own = ownC(c), total = c.split('\n').length;
         html = `<span class="dm">${allC ? `All ${total.toLocaleString('en')} lines` : 'Your procedures only'} · <a href="#" id="play-allc">${allC ? 'show your procedures only' : `show all ${total.toLocaleString('en')} lines, with the runtime and the library`}</a></span>\n\n` + cview(allC ? c : own || '// no procedures of main.nox in the C (nothing called them)');
       }
     }
-    if (key !== shown) return;           // the source changed meanwhile
+    if (key !== shown) return;           // the source or the tab changed meanwhile
     view.innerHTML = html;
     pose(r.code !== 0 ? 'does-not-compile' : tab === 'audit' && !(r.out || '').includes('no unsafe sites') ? 'unsafe' : 'tests-pass');
+    if (tab !== 'audit') problems(r);
     status.textContent = `${tab === 'check' ? 'Checked' : tab === 'audit' ? 'Audited' : 'Compiled to C'} in ${Math.round(r.ms)} ms`;
   }
+  function problems(r) {
+    const n = r.code === 0 ? count(r.err) : count(r.err || r.out) || 1;
+    tabs.find(b => b.dataset.tab === 'check').textContent = n ? `Problems (${n})` : 'Problems';
+  }
+
+  // ---------------------------------------------------------------- running
+  let runner = null, runs = 0, ran = false;
+  const button = $('play-run'), input = $('play-input'), out = $('play-result');
+  function show(name) {
+    tab = name;
+    for (const x of tabs) x.setAttribute('aria-selected', x.dataset.tab === name);
+    $('play-stdin').hidden = out.hidden = name !== 'run';
+    view.hidden = target.hidden = name === 'run';      // (a program runs as WebAssembly, whatever the target)
+    shown = '';
+  }
+  function finish(line, kind, how) {
+    if (runner) runner.terminate();
+    runner = null;
+    button.textContent = 'Run';
+    if (out.lastChild && !out.textContent.endsWith('\n')) out.append('\n');
+    out.insertAdjacentHTML('beforeend', `<span class="${kind}">${esc(line)}</span>`);
+    out.scrollTop = out.scrollHeight;
+    pose(how);
+  }
+  async function run() {
+    if (!ready) { runFirst = true; return; }
+    if (runner) { finish('Stopped.', 'dm', 'reading'); return; }
+    const mine = ++runs;
+    ran = true;
+    show('run');
+    pose('reading');
+    status.textContent = 'Compiling…';
+    const mode = $('play-mode').value;
+    // without a `main`, the program is the one `nox test` runs
+    const tests = !/^main\s*:=/m.test(src.value) && /^test\w*\s*:=\s*proc\b/m.test(src.value) ? ['--test'] : [];
+    const r = await compile(['build', 'main.nox', ...tests, '--target', 'wasm32-wasi', '-O', mode, '-o', 'main.wasm'], ['main.wasm']);
+    if (mine !== runs) return;
+    if (r.code !== 0 || !r.files['main.wasm']) {
+      const said = r.err || r.out;
+      const lacks = /no C compiler found|no C preprocessor here|the target's OS \(\.wasi\) has no/.test(said);
+      if (/no 'main' procedure/.test(said)) { out.innerHTML = '<span class="dm">Nothing to run: it has no <code>main</code>, and no <code>test…</code> procedures.</span>'; status.textContent = ''; pose('reading'); refresh(); return; }
+      if (lacks) { out.innerHTML = messages(said.replace(/^note: (made by the C compiler|install gcc or clang).*\n?/gm, '')) + `\n<span class="dm">This program needs what a browser doesn't have: C, threads, or several tasks\nat once. <a href="install.html">Install Nox</a> to run it on your machine; Problems, Audit and C work here.</span>`; status.textContent = "It can't run in a browser"; pose('reading'); refresh(); return; }
+      out.innerHTML = messages(said);
+      problems(r);
+      pose('does-not-compile');
+      status.textContent = "It doesn't compile";
+      refresh();
+      return;
+    }
+    out.innerHTML = r.err.trim() ? messages(r.err.trim()) + '\n\n' : '';
+    const program = r.files['main.wasm'], size = `${(program.length / 1000).toFixed(program.length < 10000 ? 1 : 0)} KB`;
+    status.textContent = `Compiled in ${Math.round(r.ms)} ms (${size}), running…`;
+    button.textContent = 'Stop';
+    const text = { 1: new TextDecoder(), 2: new TextDecoder() };
+    const me = runner = new Worker('play/run.js');
+    runner.onerror = e => { e.preventDefault(); finish(`The program couldn't be started: ${e.message}`, 'de', 'does-not-compile'); };
+    runner.onmessage = e => {
+      if (runner !== me) return;           // (stopped, with this on its way)
+      const m = e.data;
+      if (m.bytes) {
+        const piece = document.createElement('span');
+        if (m.fd === 2) piece.className = 'play-err';
+        piece.textContent = text[m.fd].decode(m.bytes, { stream: true });
+        const down = out.scrollTop + out.clientHeight > out.scrollHeight - 30;
+        out.append(piece);
+        if (down) out.scrollTop = out.scrollHeight;
+        return;
+      }
+      status.textContent = `Compiled in ${Math.round(r.ms)} ms (${size}), ran in ${m.ms < 10 ? m.ms.toFixed(1) : Math.round(m.ms)} ms`;
+      if (m.stopped) finish(`The program was stopped: ${m.stopped}.`, 'de', 'panics');
+      else if (m.code) finish(`Exit code ${m.code}.`, 'de', 'panics');
+      else finish(out.textContent ? 'Finished.' : 'Finished, and printed nothing.', 'dm', 'tests-pass');
+    };
+    runner.postMessage({ program, input: input.value }, [program.buffer]);
+    refresh();
+  }
+  button.addEventListener('click', run);
   const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 
-  view.addEventListener('click', e => {
+  for (const v of [view, out]) v.addEventListener('click', e => {
     const a = e.target.closest('a');
-    if (!a) return;
+    if (!a || a.getAttribute('href') !== '#') return;
     e.preventDefault();
     if (a.id === 'play-allc') { allC = !allC; refresh(); return; }
     if (a.dataset.line) {
@@ -151,11 +230,19 @@
     }
   });
   for (const b of tabs) b.addEventListener('click', () => {
-    tab = b.dataset.tab;
-    for (const x of tabs) x.setAttribute('aria-selected', x === b);
-    refresh();
+    if (b.dataset.tab === tab) return;
+    show(b.dataset.tab);
+    if (tab === 'run' && !ran) run(); else refresh();
   });
   target.addEventListener('change', refresh);
+
+  // the version of the compiler: "0.1.0-dev.1 8feec1c 2026-12-27" (gen/play-bundle.sh)
+  function about(version) {
+    const [number, commit, day] = version.trim().split(' ');
+    if (!commit) return;
+    const date = new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    $('play-version').innerHTML = `Nox ${esc(number)}, commit <a href="https://github.com/Neperion/nox/commit/${esc(commit)}">${esc(commit.slice(0, 7))}</a> of ${esc(date)}.`;
+  }
 
   // ---------------------------------------------------------------- the editor
   function paint() { hl.innerHTML = nox(src.value) + '\n'; hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; }
@@ -164,7 +251,7 @@
   src.addEventListener('scroll', () => { hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; });
   src.addEventListener('keydown', e => {
     if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '    '); }
-    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); shown = ''; refresh(); }
+    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (runner) run(); run(); }
     else if (e.key === 'Enter') {
       const before = src.value.slice(0, src.selectionStart), line = before.slice(before.lastIndexOf('\n') + 1);
       const indent = line.match(/^ */)[0] + (/[{(\[]\s*$/.test(line) ? '    ' : '');
@@ -185,13 +272,14 @@
   $('play-format').addEventListener('click', async () => {
     if (!ready) return;
     const r = await compile(['fmt', 'main.nox'], ['main.nox']);
-    if (r.code === 0 && r.files['main.nox'] !== undefined) {
-      if (r.files['main.nox'] !== src.value) {
+    const text = r.files['main.nox'] && dec.decode(r.files['main.nox']);
+    if (r.code === 0 && text !== undefined) {
+      if (text !== src.value) {
         src.focus(); src.select();
-        document.execCommand('insertText', false, r.files['main.nox']);   // keeps undo
+        document.execCommand('insertText', false, text);   // keeps undo
       }
       status.textContent = `Formatted in ${Math.round(r.ms)} ms`;
-    } else { view.innerHTML = messages(r.err || r.out); status.textContent = 'Format needs a program that parses'; }
+    } else { show('check'); view.innerHTML = messages(r.err || r.out); status.textContent = 'Format needs a program that parses'; }
   });
 
   // a link holding the program: #code=… (deflated, base64url)
@@ -218,6 +306,7 @@
     if (m) { try { first = await unpack(m[1]); } catch {} }
     if (!first) { try { first = localStorage.getItem('nox-play') || ''; } catch {} }
     if (first) load(first);
+    loadColours();
     start();
   })();
 }

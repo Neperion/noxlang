@@ -35,6 +35,9 @@ done
 for f in "$(dirname "$0")"/../play/*.nox; do
     add "examples/$(basename "$f")" "$f"
 done
+# the compiler's version, its commit and that commit's day, for the page to say
+printf '%s %s\n' "$("$core/bin/nox" version | cut -d ' ' -f 2)" "$(git -C "$core" log -1 --format='%H %cs')" > "$work/version"
+add version "$work/version"
 for h in $headers; do
     printf '#include <%s>\n' "$h" | gcc -E -dD -P -x c - > "$work/h"
     add "lib/headers/x86_64-linux/$h" "$work/h"
