@@ -11,8 +11,8 @@ summary: Arrays in Nox have a length known at compile time; for goes through the
 An index past the end stops the program, as a sum that doesn't fit does,
 rather than read whatever lies next in memory.
 
-**Your turn.** `best` is only the first score. Go through the others and
-keep the highest.
+**Your turn.** `best` is only the first score of its round. Go through the
+others and keep the highest.
 
 <!-- start -->
 ```nox
@@ -20,12 +20,12 @@ std := import("std.nox");
 using std.prelude;
 
 main := proc() {
-    scores: [4]i32 = [12, 31, 7, 25];
-    for score: in scores, i: in 0.. {
-        println(f"player {i} has {score}");
+    // three rounds of four scores: an array of arrays
+    rounds: [3][4]i32 = [[12, 31, 7, 25], [18, 9, 22, 40], [-6, -8, -2, -5]];
+    for scores: in rounds, n: in 1.. {
+        best := scores[0];
+        println(f"round {n}: the best of {scores.len} is {best}");
     }
-    best := scores[0];
-    println(f"the best of {scores.len} is {best}");
 };
 ```
 
@@ -35,22 +35,20 @@ std := import("std.nox");
 using std.prelude;
 
 main := proc() {
-    scores: [4]i32 = [12, 31, 7, 25];
-    for score: in scores, i: in 0.. {
-        println(f"player {i} has {score}");
+    // three rounds of four scores: an array of arrays
+    rounds: [3][4]i32 = [[12, 31, 7, 25], [18, 9, 22, 40], [-6, -8, -2, -5]];
+    for scores: in rounds, n: in 1.. {
+        best := scores[0];
+        for score: in scores {
+            if score > best { best = score }
+        }
+        println(f"round {n}: the best of {scores.len} is {best}");
     }
-    best := scores[0];
-    for score: in scores {
-        if score > best { best = score }
-    }
-    println(f"the best of {scores.len} is {best}");
 };
 ```
 
 ```output
-player 0 has 12
-player 1 has 31
-player 2 has 7
-player 3 has 25
-the best of 4 is 31
+round 1: the best of 4 is 31
+round 2: the best of 4 is 40
+round 3: the best of 4 is -2
 ```

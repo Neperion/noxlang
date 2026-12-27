@@ -39,9 +39,9 @@ with T: type {
 main := proc() {
     println(f"{larger(3, 9)} {larger(2.5, 1.5)}");
     p: Pair(i32) = .{ .first = 40, .second = 2 };
-    println(p.sum());
-    q := p.swapped();
-    println(f"{q.first} {q.second}");
+    println(f"{p.sum()} {p.swapped().first} {p.swapped().second}");
+    q: Pair(f64) = .{ .first = 0.5, .second = 1.25 };
+    println(f"{q.sum()} {q.swapped().first} {q.swapped().second}");
 };
 ```
 
@@ -73,14 +73,14 @@ with T: type {
 main := proc() {
     println(f"{larger(3, 9)} {larger(2.5, 1.5)}");
     p: Pair(i32) = .{ .first = 40, .second = 2 };
-    println(p.sum());
-    q := p.swapped();
-    println(f"{q.first} {q.second}");
+    println(f"{p.sum()} {p.swapped().first} {p.swapped().second}");
+    q: Pair(f64) = .{ .first = 0.5, .second = 1.25 };
+    println(f"{q.sum()} {q.swapped().first} {q.swapped().second}");
 };
 ```
 
 ```output
 9 2.5
-42
-2 40
+42 2 40
+1.75 1.25 0.5
 ```

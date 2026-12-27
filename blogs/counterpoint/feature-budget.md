@@ -123,11 +123,12 @@ Anything longer-lived passes a context pointer next to a procedure
 pointer (as the `Speaker` above does). Features come in sets, which is
 his 2022 post's whole point.
 
-**Operator overloading.** Fails "preserve invariants". In Nox, `a + b`
-never calls a procedure, `==` never loops, and `x = y` is always a byte
-copy. Rust keeps the third of those (no overloaded `=`, which he cites
-approvingly) and gives up the first two; C++ gives up all three. Each
-one is a promise a reader can rely on without looking anything up.
+**Operator overloading.** Fails "preserve invariants". In Nox, `a + b` never
+calls a procedure, `==` never runs code that a type's author wrote, and `x =
+y` is always a byte copy. Rust keeps the third of those (no overloaded `=`,
+which he cites approvingly) and gives up the first two; C++ gives up all
+three. Each one is a promise a reader can rely on without looking anything
+up.
 
 **Variadic procedures.** Fails "overlap needs a real reason":
 f-strings already format any number of values, so `println` takes one.
@@ -178,8 +179,8 @@ feature. Some of Nox's features took their shape from compiling to C,
 which is a bad reason: `Ended(T, s)`, the pointer to items that end with
 a sentinel (C's strings), is a pointer kind the compiler knows rather
 than library code, so that C sees a plain `T *`. Now that Nox writes
-machine code itself, the roadmap has an audit of every feature shaped
-that way, and his list is a good one to run it with.
+machine code itself, the roadmap wants every feature shaped that way
+looked at again, and his list is a good one to do it with.
 
 ## Perl, Python, and Nox
 

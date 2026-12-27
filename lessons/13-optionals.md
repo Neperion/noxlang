@@ -13,7 +13,8 @@ ways ask first:
 - `x? orelse 0` is the value, or 0 when there is none.
 
 **Your turn.** There is no 9 in the list, so the program stops. Make
-`report` print `9 isn't there` in that case.
+`report` print `9 isn't there` instead, and the same for any other
+number that is missing.
 
 <!-- start -->
 ```nox
@@ -33,8 +34,9 @@ report := proc(items: *[]i32, wanted: i32) {
 
 main := proc() {
     items: [3]i32 = [5, 7, 3];
-    report(items&, 7);
-    report(items&, 9);
+    for wanted: i32 in [7, 9, 5, 4] {
+        report(items&, wanted);
+    }
 };
 ```
 
@@ -60,12 +62,15 @@ report := proc(items: *[]i32, wanted: i32) {
 
 main := proc() {
     items: [3]i32 = [5, 7, 3];
-    report(items&, 7);
-    report(items&, 9);
+    for wanted: i32 in [7, 9, 5, 4] {
+        report(items&, wanted);
+    }
 };
 ```
 
 ```output
 7 is at 1
 9 isn't there
+5 is at 0
+4 isn't there
 ```

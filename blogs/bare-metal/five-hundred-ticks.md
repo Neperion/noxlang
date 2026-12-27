@@ -1,6 +1,6 @@
 ---
 date: 2026-12-12
-summary: A Cortex-M3 program that counts SysTick interrupts and prints the result, with no C, no linker script and one instruction of assembly.
+summary: A Cortex-M3 program that counts SysTick interrupts and prints the result, with no C or linker script to write and one instruction of assembly.
 ---
 # Five hundred ticks on a Cortex-M3, in one Nox file
 

@@ -578,8 +578,8 @@ is wrong.
   Nox needs a C compiler on your machine for C headers and for most
   other systems, and its packages are a list of addresses, with no build
   scripts.
-- **Shorter where it counts.** `!void` infers a function's error set
-  and spells the type in two characters. Nox asks you to name the
+- **Shorter where it counts.** `!void` infers a function's error set, so
+  "this can fail" costs one character. Nox asks you to name the
   error type.
 - **Years of real use.** Ghostty and TigerBeetle are written in Zig, and
   Bun was for its first years. Every rule in this post has been tested

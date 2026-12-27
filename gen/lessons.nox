@@ -18,9 +18,16 @@
 //   ```
 //
 // A lesson without a solution has no exercise, and one whose solution has
-// no output is done when its tests pass. gen/site.nox makes the pages,
-// static/play/ runs them, and gen/check.nox checks that each exercise is
-// still to do at the start and done by its solution.
+// no output is done when its tests pass. A lesson about something that
+// the output can't show names it in its front matter (`uses: defer`).
+// gen/site.nox makes the pages, static/play/ runs them, and gen/check.nox
+// checks that each exercise is still to do at the start and done by its
+// solution.
+//
+// A reader's program is right when it prints the output, without a
+// warning, has what `uses:` names, and kept `main` and the tests as they were
+// (where the solution keeps them too): see static/play/lessons.js. So let
+// the exercise run on several values, or its answer can be typed in.
 std := import("std.nox");
 using std.prelude;
 blogs := import("blog.nox");

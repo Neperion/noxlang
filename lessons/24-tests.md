@@ -26,14 +26,14 @@ is_leap := proc(year: u32) -> bool {
 };
 
 test_every_fourth := proc() -> Result(Error) {
-    try expect(is_leap(2024));
-    try expect(!is_leap(2025));
+    for year: u32 in [1996, 2024, 2028] { try expect(is_leap(year)) }
+    for year: u32 in [1999, 2025, 2026] { try expect(!is_leap(year)) }
     return .ok;
 };
 
 test_centuries := proc() -> Result(Error) {
-    try expect(!is_leap(1900));
-    try expect(is_leap(2000));
+    for year: u32 in [1800, 1900, 2100] { try expect(!is_leap(year)) }
+    for year: u32 in [1600, 2000, 2400] { try expect(is_leap(year)) }
     return .ok;
 };
 ```
@@ -49,14 +49,14 @@ is_leap := proc(year: u32) -> bool {
 };
 
 test_every_fourth := proc() -> Result(Error) {
-    try expect(is_leap(2024));
-    try expect(!is_leap(2025));
+    for year: u32 in [1996, 2024, 2028] { try expect(is_leap(year)) }
+    for year: u32 in [1999, 2025, 2026] { try expect(!is_leap(year)) }
     return .ok;
 };
 
 test_centuries := proc() -> Result(Error) {
-    try expect(!is_leap(1900));
-    try expect(is_leap(2000));
+    for year: u32 in [1800, 1900, 2100] { try expect(!is_leap(year)) }
+    for year: u32 in [1600, 2000, 2400] { try expect(is_leap(year)) }
     return .ok;
 };
 ```

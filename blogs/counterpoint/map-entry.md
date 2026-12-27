@@ -4,7 +4,7 @@ summary: `get_or_put` against Rust's `Entry`, and the lifetime Nox doesn't check
 reply: A Rust Gem: The Rust Map API | Jimmy Hartzell | 2022 | https://www.thecodedmessage.com/posts/rust-map-entry/
 was: docs/blog/library/map-entry.md
 ---
-# Nox's map API is C++'s `insert`, done right. Mostly.
+# Nox's `get_or_put` is C++'s `insert`, done right. Mostly.
 
 Hartzell's map post is the most joyful thing on his blog. He's
 genuinely delighted by Rust's `Entry` API, and the post is an argument
@@ -170,8 +170,8 @@ wrote into it. With an allocator that doesn't check, such as
 That's a real hole, and the honest answer is the same as for every other
 pointer in Nox (and in Zig, and C): don't hold a pointer into a container
 across a call that may change it. The API makes this a bit easier to
-follow than in C++, because the calls that may change a map are exactly
-the ones that take an allocator (`put`, `get_or_put`,
+follow than in C++, because the calls that may move a map's
+entries are exactly the ones that take an allocator (`put`, `get_or_put`,
 `reserve`), so the danger is visible in the call. But
 "visible" isn't "prevented", and Hartzell's point stands: the Rust
 version of this API is safe *because* of a language feature Nox chose
@@ -187,9 +187,8 @@ same trade as everywhere else in Nox: fewer, plainer things, and the
 compiler trusts you with the pointer.
 
 He squealed (his word) when he learned about entries. We didn't squeal
-about `get_or_put`, but we did smile when we noticed that his complaint
-about C++'s `insert` and Zig's answer to it are the same three fields
-apart.
+about `get_or_put`, but we did smile when we noticed that the answer to his
+complaint about C++'s `insert` is C++'s `insert`, minus the value.
 
 ---
 

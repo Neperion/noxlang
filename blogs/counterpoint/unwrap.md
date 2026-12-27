@@ -35,7 +35,7 @@ with a reason attached.
 
 ## What Nox does
 
-Nox has two "unwrap"s, and both are one character or less of ceremony:
+Nox has two "unwrap"s, and neither asks for any ceremony:
 
 - `x?` on an optional is the payload, or a panic:
   `panic: attempt to unwrap null`.
@@ -150,11 +150,11 @@ a better report than a panic would. If the path of least resistance is
 ## Where he's right, and where Nox goes further
 
 His regex example is the most interesting one, and it's where Nox can do
-something Rust can't. A pattern known at compile time can't fail at run
-time; it should fail at *compile* time. Nox runs procedures at compile
-time wherever a constant is needed, `?`, `orelse` and `try` included, so
-a constant parsed from a literal is parsed by the compiler, and a typo
-in it is a compile error, pointing at the literal:
+something Rust's regex crate can't. A pattern known at compile time can't
+fail at run time; it should fail at *compile* time. Nox runs procedures at
+compile time wherever a constant is needed, `?`, `orelse` and `try`
+included, so a constant parsed from a literal is parsed by the compiler, and
+a typo in it is a compile error, pointing at the literal:
 
 <!-- fails -->
 ```nox
@@ -184,7 +184,8 @@ message", but "the bad pattern never gets built".
   neither says why you thought it couldn't happen.
 - Easiest *non*-panic in both: `?` in Rust, `try` in Nox. Nox's version
   comes with a trace of every hop.
-- Constant inputs: Rust panics at startup. Nox refuses to compile.
+- Constant inputs: Rust panics when the line runs, unless the parser is
+  a `const fn`. Nox refuses to compile, whatever the parser.
 
 We think we'd convince 2022 Hartzell of about half of this. Given his 2025
 note, we'd like to know which half he'd now give us for free.

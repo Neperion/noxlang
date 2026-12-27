@@ -34,8 +34,9 @@ show := proc(a: *str, b: *str) {
 
 main := proc() {
     show("40"&, "2"&);
+    show("5"&, "-6"&);
     show("40"&, "two"&);
-    show("9999999999"&, "1"&);
+    show("1"&, "9999999999"&);
 };
 ```
 
@@ -59,13 +60,15 @@ show := proc(a: *str, b: *str) {
 
 main := proc() {
     show("40"&, "2"&);
+    show("5"&, "-6"&);
     show("40"&, "two"&);
-    show("9999999999"&, "1"&);
+    show("1"&, "9999999999"&);
 };
 ```
 
 ```output
 40 + 2 = 42
+5 + -6 = -1
 40 + two: not a digit
-9999999999 + 1: the number is too large for its type
+1 + 9999999999: the number is too large for its type
 ```

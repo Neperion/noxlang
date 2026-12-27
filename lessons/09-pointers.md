@@ -34,6 +34,11 @@ main := proc() {
     println(f"Ada is {ada}, Grace is {grace}");
     swap(ada mut&, grace mut&);
     println(f"swapped: {ada} and {grace}");
+
+    left: u32 = 1;
+    right: u32 = 2;
+    swap(left mut&, right mut&);
+    println(f"swapped: {left} and {right}");
 };
 ```
 
@@ -59,10 +64,16 @@ main := proc() {
     println(f"Ada is {ada}, Grace is {grace}");
     swap(ada mut&, grace mut&);
     println(f"swapped: {ada} and {grace}");
+
+    left: u32 = 1;
+    right: u32 = 2;
+    swap(left mut&, right mut&);
+    println(f"swapped: {left} and {right}");
 };
 ```
 
 ```output
 Ada is 37, Grace is 85
 swapped: 85 and 37
+swapped: 2 and 1
 ```

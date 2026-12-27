@@ -23,6 +23,7 @@ Meta := struct {
     date: *str = ""&,           // YYYY-MM-DD
     summary: *str = ""&,
     was: *str = ""&,
+    uses: *str = ""&,           // a lesson of the tour: what its exercise is about
     replies: List(Reply) = .{ },
     body: *str = ""&,           // the text after the front matter
 };
@@ -49,6 +50,8 @@ front_matter := proc(a: Allocator, text: *str) -> Result(AllocError, Meta) {
             meta.date = value;
         } else if key.eq("summary"&) {
             meta.summary = value;
+        } else if key.eq("uses"&) {
+            meta.uses = value;
         } else if key.eq("was"&) {
             meta.was = value;
         } else if key.eq("reply"&) {

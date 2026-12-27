@@ -1,5 +1,6 @@
 ---
 title: Defer
+uses: defer
 summary: defer runs a statement when its block ends, whichever way it ends.
 ---
 What is opened has to be closed, also when a procedure returns early.

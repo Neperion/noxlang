@@ -58,7 +58,7 @@ and stores between threads that only works with atomics.
 Each one is tested the same way errors are. The test suite has a
 `tests/warnings/` folder where each file must produce *exactly* its
 warning and nothing else, and every other test file must produce no
-warnings at all. So in his terms, Nox has three sets of accepted programs:
+warnings at all. So in his terms, Nox sorts programs into three sets:
 those with errors (rejected), those with warnings (built, but flagged),
 and clean ones. The third set is the one the examples, the tests and every
 code block on this blog belong to, and the same script that runs the

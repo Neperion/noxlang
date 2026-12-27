@@ -8,7 +8,7 @@ it is always valid UTF-8.
 `s mut&.print(a, f"...")` adds an f-string to it. The values are written
 straight into the string; no text is made on the side.
 
-**Your turn.** The list ends in a comma. Put `, ` before each name but the
+**Your turn.** The lists end in a comma. Put `, ` before each name but the
 first instead: `list.text.len > 0` tells whether something is there.
 
 <!-- start -->
@@ -16,17 +16,23 @@ first instead: `list.text.len > 0` tells whether something is there.
 std := import("std.nox");
 using std.prelude;
 
+numbered := proc(a: Allocator, names: *[]*str) -> Result(Error, String) {
+    list: String = .{ };
+    for name: in names, i: in 1.. {
+        try list mut&.print(a, f"{i}. {name*}, ");
+    }
+    return list;
+};
+
 main := proc() -> Result(Error) {
     a := std.heap.allocator;
-    list: String = .{ };
-    defer list mut&.drop(a);
+    three := try numbered(a, ["Ada"&, "Grace"&, "Barbara"&]&);
+    defer three mut&.drop(a);
+    println(f"{three.text} ({three.text.len} bytes)");
 
-    for name: in ["Ada"&, "Grace"&, "Barbara"&], i: in 1.. {
-        try list mut&.print(a, f"{i}. {name}, ");
-    }
-
-    println(list.text);
-    println(f"{list.text.len} bytes");
+    two := try numbered(a, ["Edith"&, "Jean"&]&);
+    defer two mut&.drop(a);
+    println(f"{two.text} ({two.text.len} bytes)");
     return .ok;
 };
 ```
@@ -36,23 +42,29 @@ main := proc() -> Result(Error) {
 std := import("std.nox");
 using std.prelude;
 
+numbered := proc(a: Allocator, names: *[]*str) -> Result(Error, String) {
+    list: String = .{ };
+    for name: in names, i: in 1.. {
+        if list.text.len > 0 { try list mut&.append(a, ", "&) }
+        try list mut&.print(a, f"{i}. {name*}");
+    }
+    return list;
+};
+
 main := proc() -> Result(Error) {
     a := std.heap.allocator;
-    list: String = .{ };
-    defer list mut&.drop(a);
+    three := try numbered(a, ["Ada"&, "Grace"&, "Barbara"&]&);
+    defer three mut&.drop(a);
+    println(f"{three.text} ({three.text.len} bytes)");
 
-    for name: in ["Ada"&, "Grace"&, "Barbara"&], i: in 1.. {
-        if list.text.len > 0 { try list mut&.append(a, ", "&) }
-        try list mut&.print(a, f"{i}. {name}");
-    }
-
-    println(list.text);
-    println(f"{list.text.len} bytes");
+    two := try numbered(a, ["Edith"&, "Jean"&]&);
+    defer two mut&.drop(a);
+    println(f"{two.text} ({two.text.len} bytes)");
     return .ok;
 };
 ```
 
 ```output
-1. Ada, 2. Grace, 3. Barbara
-28 bytes
+1. Ada, 2. Grace, 3. Barbara (28 bytes)
+1. Edith, 2. Jean (17 bytes)
 ```

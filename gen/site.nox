@@ -707,7 +707,8 @@ Site.write_tour := proc(this: *mut Self, page: *Page) -> Result(Error) {
     n := page*.lesson?;
     lesson := this*.lessons[n];
     count := this*.lessons.len;
-    try h mut&.print(a, f"<main class=\"lesson\" data-lesson=\"{lesson*.name}\">\n<div class=\"lesson-text\">\n<details class=\"lessons\"><summary>Lesson {n + 1} of {count}</summary>\n");
+    uses := ""& if lesson*.meta.uses.len == 0 else try f" data-uses=\"{lesson*.meta.uses}\"".allocate(a);
+    try h mut&.print(a, f"<main class=\"lesson\" data-lesson=\"{lesson*.name}\"{uses}>\n<div class=\"lesson-text\">\n<details class=\"lessons\"><summary>Lesson {n + 1} of {count}</summary>\n");
     try this.lesson_list(h mut&, n);
     try h mut&.print(a, f"</details>\n<h1>{try blogs.xml_escape(a, page*.title)}</h1>\n{page*.body}");
     if lesson*.solution != null {

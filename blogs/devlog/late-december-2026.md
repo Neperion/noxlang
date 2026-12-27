@@ -1,8 +1,8 @@
 ---
 date: 2026-12-27
-summary: Nox writes its own machine code in every mode, for Linux, Windows, macOS and the web, with its own optimizer and linker. A build after an edit takes a seventh of a second, a use after free is a compile error when the compiler can see it, and the playground runs programs.
+summary: Nox writes its own machine code in every mode, for Linux, Windows, macOS and the web, with its own optimizer and linker. Building the compiler again after an edit takes a seventh of a second, a use after free is a compile error when the compiler can see it, and the playground runs programs.
 ---
-# Late December 2026: Nox writes its own code
+# Late December 2026: Nox makes the machine code itself
 
 Two weeks ago Nox could write x86-64 machine code for its own compiler,
 and everything you'd ship still went through GCC. Today a program for
@@ -10,7 +10,7 @@ x86-64 Linux that uses no C is checked, optimized, written and linked by
 `nox` alone. This entry says what changed on the way, what it bought,
 and what broke.
 
-## Machine code everywhere it counts
+## Machine code on the common systems
 
 The native backend covers x86-64 Linux and Windows, AArch64 Linux, macOS
 on Apple silicon, and WebAssembly, in all four build modes. It is the

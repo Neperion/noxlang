@@ -35,9 +35,10 @@ Shape.area := proc(self: Self) -> f64 {
 };
 
 main := proc() {
-    shapes: [3]Shape = [
+    shapes: [4]Shape = [
         .{ .circle = 1.0 },
         .{ .rectangle = .{ .width = 2.0, .height = 3.0 } },
+        .{ .rectangle = .{ .width = 4.0, .height = 0.5 } },
         .point,
     ];
     for shape: in shapes {
@@ -66,9 +67,10 @@ Shape.area := proc(self: Self) -> f64 {
 };
 
 main := proc() {
-    shapes: [3]Shape = [
+    shapes: [4]Shape = [
         .{ .circle = 1.0 },
         .{ .rectangle = .{ .width = 2.0, .height = 3.0 } },
+        .{ .rectangle = .{ .width = 4.0, .height = 0.5 } },
         .point,
     ];
     for shape: in shapes {
@@ -80,5 +82,6 @@ main := proc() {
 ```output
 3.14
 6.00
+2.00
 0.00
 ```
