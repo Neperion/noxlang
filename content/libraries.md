@@ -38,8 +38,7 @@ on the processor or on the GPU.
 ## media
 
 A window, its keyboard, mouse, touch and gamepads, and sound: Linux
-(Wayland and X11), Windows and the browser. It also builds for macOS, where
-nobody has run it yet.
+(Wayland and X11), Windows, macOS and the browser.
 
 It reads and writes pictures (PNG, JPEG, WebP, GIF and more), reads sound
 (FLAC, Ogg Vorbis, Opus, MP3, WAV) and draws text from TrueType and OpenType
