@@ -185,7 +185,8 @@ main.play { padding: 1rem 1.5rem 2rem; max-width: 1500px; margin: 0 auto; }
 #play-tabs select { margin-left: auto; font: inherit; font-size: .85rem; color: var(--fg); background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .5rem; }
 #play-tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .4rem; }
 #play-tabs button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); font-weight: 600; }
-.play-view { flex: 1; margin: 0; overflow: auto; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; font-family: var(--mono); font-size: .82rem; line-height: 1.45; white-space: pre; }
+.play-shown { position: relative; flex: 1; min-height: 0; display: flex; }
+.play-view { flex: 1; min-width: 0; margin: 0; overflow: auto; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; font-family: var(--mono); font-size: .82rem; line-height: 1.45; white-space: pre; }
 .play-view[hidden], #play-target[hidden] { display: none; }
 .play-view a.loc { cursor: pointer; }
 .play-view .play-err { color: var(--muted); }
@@ -202,7 +203,9 @@ kbd { font-family: var(--mono); font-size: .8em; border: 1px solid var(--line); 
 /* the buttons of code blocks (static/code.js): copy, playground, hidden
    lines; shown when the pointer is over the block, always on touch screens */
 .code-buttons { position: absolute; top: .4rem; right: .5rem; display: flex; gap: .35rem; opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s; }
-pre.code:hover > .code-buttons, pre.code:focus-within > .code-buttons { opacity: 1; visibility: visible; }
+pre.code:hover > .code-buttons, pre.code:focus-within > .code-buttons,
+.play-edit:hover > .code-buttons, .play-shown:hover > .code-buttons, .play-panes .code-buttons:focus-within { opacity: 1; visibility: visible; }
+.play-panes .code-buttons { right: 1.2rem; }   /* (beside the scroll bar) */
 @media (hover: none) { .code-buttons { opacity: 1; visibility: visible; } }
 .code-buttons > * { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.6rem; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); cursor: pointer; text-decoration: none; }
 .code-buttons > *:hover, .code-buttons > *:focus-visible { color: var(--accent); border-color: var(--accent); text-decoration: none; }

@@ -76,7 +76,8 @@ As in Rust's books, a line of a Nox block that starts with `# ` (or is a
 lone `#`) is hidden: the page shows it only after a click on the block's
 eye button, while the checker, the core tests and the playground get the
 line without the mark. Every block with a language gets a copy button
-(it copies what the block shows).
+(it copies what the block shows); so do the playground's program and
+each of its tabs.
 
 ## Layout
 

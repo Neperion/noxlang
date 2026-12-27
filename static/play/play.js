@@ -94,10 +94,12 @@
   const tabs = [...document.querySelectorAll('#play-tabs button')];
   // Otus beside the status: reading while the compiler works, then how it went
   const otus = $('play-otus');
-  const OTUS = { reading: 'Otus is reading', 'tests-pass': 'No problems', panics: 'It went wrong', 'does-not-compile': "This doesn't compile", unsafe: 'This program turns checks off or uses unsafe operations' };
+  const OTUS = { reading: 'Otus is reading', 'tests-pass': 'No problems', warnings: 'It compiles, with warnings', panics: 'It went wrong', 'does-not-compile': "This doesn't compile", unsafe: 'This program turns checks off or uses unsafe operations' };
   const pose = kind => { if (!otus) return; otus.src = otus.src.replace(/otus-[a-z-]+\.svg$/, `otus-${kind}.svg`); otus.title = OTUS[kind]; };
   // the count of errors and warnings on the Problems tab, whatever tab is open
   const count = text => { const m = text.match(/^(\d+) errors?\b/m); return m ? +m[1] : (text.match(/: warning: /g) || []).length; };
+  // how a program that compiles went: Otus is happy only without warnings
+  const well = r => count(r.err) ? 'warnings' : 'tests-pass';
   async function refresh() {
     if (!ready) return;
     if (tab === 'run') {
@@ -132,7 +134,7 @@
     }
     if (key !== shown) return;           // the source or the tab changed meanwhile
     view.innerHTML = html;
-    pose(r.code !== 0 ? 'does-not-compile' : tab === 'audit' && !(r.out || '').includes('no unsafe sites') ? 'unsafe' : 'tests-pass');
+    pose(r.code !== 0 ? 'does-not-compile' : tab === 'audit' && !(r.out || '').includes('no unsafe sites') ? 'unsafe' : well(r));
     if (tab !== 'audit') problems(r);
     status.textContent = `${tab === 'check' ? 'Checked' : tab === 'audit' ? 'Audited' : 'Compiled to C'} in ${Math.round(r.ms)} ms`;
   }
@@ -207,7 +209,7 @@
       status.textContent = `Compiled in ${Math.round(r.ms)} ms (${size}), ran in ${m.ms < 10 ? m.ms.toFixed(1) : Math.round(m.ms)} ms`;
       if (m.stopped) finish(`The program was stopped: ${m.stopped}.`, 'de', 'panics');
       else if (m.code) finish(`Exit code ${m.code}.`, 'de', 'panics');
-      else finish(out.textContent ? 'Finished.' : 'Finished, and printed nothing.', 'dm', 'tests-pass');
+      else finish(out.textContent ? 'Finished.' : 'Finished, and printed nothing.', 'dm', well(r));
     };
     runner.postMessage({ program, input: input.value }, [program.buffer]);
     refresh();
@@ -235,6 +237,24 @@
     if (tab === 'run' && !ran) run(); else refresh();
   });
   target.addEventListener('change', refresh);
+
+  // the copy buttons (code.js): the program, and what the open tab shows
+  // without the page's own remarks (`Finished.`), unless that's all there is
+  function copyShown() {
+    const pre = tab === 'run' ? out : view, bare = pre.cloneNode(true);
+    for (const x of bare.querySelectorAll('.dm')) x.remove();
+    let text = bare.textContent;
+    if (tab === 'c') text = text.replace(/^\n+/, '');
+    return (text.trim() ? text : pre.textContent).replace(/\n*$/, '\n');
+  }
+  function copyButtons(pane, text, title) {
+    const bar = document.createElement('div');
+    bar.className = 'code-buttons';
+    bar.append(noxCopyButton(text, title));
+    pane.append(bar);
+  }
+  copyButtons($('play-edit'), () => src.value, 'Copy the program');
+  copyButtons($('play-shown'), copyShown, 'Copy');
 
   // the version of the compiler: "0.1.0-dev.1 8feec1c 2026-12-27" (gen/play-bundle.sh)
   function about(version) {
