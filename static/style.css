@@ -78,6 +78,25 @@ pre.code.output { border-style: dashed; }   /* what a program prints: no label, 
 .dc { color: var(--err); } .dm { color: var(--muted); } .loc { color: var(--muted); text-decoration: underline dotted; }
 .dq { font-weight: normal; }
 
+/* the library, name by name (gen/library.nox) */
+main.doc h1 > code { background: none; border: 0; padding: 0; font-size: .92em; }
+p.from { margin-top: -.6rem; font-size: .85rem; }
+p.from a, a.source { color: var(--muted); }
+ul.index { list-style: none; padding: .8rem 1rem; margin: 1.6rem 0; border: 1px solid var(--line); border-radius: 8px; font-size: .92rem; line-height: 1.75; }
+ul.index li { margin: 0; padding-left: 1.6rem; text-indent: -1.6rem; }
+ul.index code { background: none; border: 0; padding: 0; text-indent: 0; }
+ul.index a + a { margin-left: .35rem; }
+ul.index a.of { color: var(--muted); }
+nav.toc code { background: none; padding: 0; }
+a.source { float: right; margin-top: .35em; font-size: .8rem; font-weight: 400; }
+h3 a.source { margin-top: .15em; }
+main.doc h2 > code, main.doc h3 > code { background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+pre.sig { margin: .7rem 0; padding: .6rem .9rem; }
+pre.sig a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
+table.names { width: 100%; }
+table.names td { vertical-align: top; }
+table.names td p { margin: 0; }
+table.names td:first-child { white-space: nowrap; }
 div.table { overflow-x: auto; margin: 1rem 0; }
 table { border-collapse: collapse; font-size: .92rem; }
 th, td { border: 1px solid var(--line); padding: .4rem .7rem; text-align: left; vertical-align: top; }
@@ -173,6 +192,10 @@ main.projects h2 { scroll-margin-top: 5.5rem; }
   .hero h1 img { height: 4rem; }
   .hero .otus { width: 7.5rem; align-self: flex-start; }
   .page.side, .page.side.with-toc { grid-template-columns: minmax(0, 1fr); }
+  table.names :is(tr, td) { display: block; }
+  table.names td { border-width: 0 1px; padding-top: 0; }
+  table.names td:first-child { padding: .5rem .7rem .1rem; border-top-width: 1px; }
+  table.names tr:last-child td:last-child { border-bottom-width: 1px; }
   nav.side { position: static; max-height: none; font-size: 1rem; }
   nav.side details { border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); }
   nav.side summary { display: flex; justify-content: space-between; align-items: center; padding: .55rem .9rem; pointer-events: auto; cursor: pointer; }

@@ -6,8 +6,10 @@ summary: Libraries for Nox: windows, input and sound, graphics on the GPU and us
 
 # Libraries
 
-Nox comes with a [standard library](../reference/stdlib.md): collections,
-text, files, processes, threads and event loops, JSON, HTTP and TLS. These
+Nox comes with a standard library: collections, text, files, processes,
+threads and event loops, JSON, HTTP and TLS. It has a
+[guide](../reference/stdlib.md) and an entry for
+[every name](../std/index.md). These
 libraries are apart from it, for programs with a window.
 
 </header>

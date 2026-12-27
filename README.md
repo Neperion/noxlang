@@ -85,6 +85,7 @@ each of its tabs.
 | --- | --- |
 | `gen/site.nox` | finds the pages, lays them out, writes the site |
 | `gen/markdown.nox` | the Markdown the docs use, to HTML |
+| `gen/library.nox` | makes `std/`, the standard library name by name, from its source: declarations and the comments above them |
 | `gen/search.nox` | writes `search-index.js`, the text of every page by section, for the search (`static/search.js`) |
 | `gen/check.nox` | runs the Nox examples of `content/` and `blogs/` |
 | `gen/highlight.nox` | colours Nox code with the compiler's own lexer (`core/compiler/lexer.nox`), compiler messages and shell commands |

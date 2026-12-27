@@ -1,0 +1,1009 @@
+// The standard library's own pages, one entry per name, made from its
+// source: std/index.html lists its modules, std/fs.html documents
+// `std.fs`.
+//
+// A page holds what a program can reach: the names its module exports,
+// each with its declaration, the `//` comment right above it and a link to
+// the source; the methods and constants attached to a type follow it. No
+// comment has a syntax of its own: its text is read as Markdown, and lines
+// set further in are an example.
+//
+//   library := library.Library.new(a, s);
+//   try library mut&.read("core/lib"&, repo);
+//   for module: in library.modules.elems { ... try library mut&.render(...) ... }
+//
+// A name that another module of the library exports too is a link to its
+// entry there. One from a file that is no module (`std.tar.Kind`, made in
+// archive/shared.nox) is documented where it is exported.
+std := import("std.nox");
+using std.prelude;
+lexer := import("../core/compiler/lexer.nox");
+highlight := import("highlight.nox");
+markdown := import("markdown.nox");
+fs := std.fs;
+Stream := std.Stream;
+
+export { Library, Module, Shown, Which }
+
+// A declaration: `name := ...`, `Type.name := ...`, `name: type;`.
+Decl := struct {
+    name: *str,             // as written: `open`, `File.open`, `HashMap(K, V).get`
+    path: *str,             // without its parentheses: `HashMap.get`, `[]T.contains`
+    head: *str,             // what comes before the first dot of `path`; "" when there is none
+    doc: *str,              // its comment, without the `//`
+    code: *str,             // what is shown of it
+    line: u32,
+    given: Given,
+    needs: *str,            // the `require(...)` of the `with` block it is in
+    exported: bool,         // by the file
+};
+
+// What a declaration is given as.
+Given := union {
+    file: *str,             // `import("fs.nox")`
+    within: (*str, *str),   // `import("list.nox").List`: the file and the name in it
+    other: *str,            // another name: `os.Handle`
+    space:,                 // `namespace { ... }`: what is in it follows
+    made:,                  // a struct, a union, a type, a procedure that makes one
+    procedure:,
+    value:,
+};
+
+File := struct {
+    path: *str,             // from the library's folder: `std/fs.nox`
+    doc: *str = ""&,        // the comment at its top
+    decls: List(Decl) = .{ },
+    module: ?usize = null,  // the module it is, for a program
+};
+
+Module := struct {
+    file: usize,
+    name: *str,             // `std.fs`
+    out: *str,              // `std/fs.html`
+    summary: *str = ""&,    // its comment's first sentence, Markdown
+    entries: List(Entry) = .{ },
+    parts: List(usize) = .{ },  // the modules it exports
+};
+
+Entry := struct {
+    file: usize,
+    decl: usize,
+    name: *str,             // what the page calls it
+    id: *str,
+    member: bool,           // attached to the type before it
+    same: ?Place = null,    // documented there
+};
+
+Place := struct { module: usize, entry: usize };
+
+// A module as a page: its title and its HTML.
+Shown := struct { title: *str, html: *str, toc: *[]markdown.Heading };
+
+Library := struct {
+    a: Allocator,
+    s: Stream,
+    root: *str = ""&,       // the library's folder
+    repo: *str = ""&,       // where its source is linked to
+    files: List(File) = .{ },
+    by_path: HashMap(*str, usize) = .{ },
+    modules: List(Module) = .{ },
+    places: HashMap(*str, Place) = .{ },    // by `file:path`, where it is documented
+};
+
+Library.new := proc(a: Allocator, s: Stream) -> Self {
+    return .{ .a = a, .s = s };
+};
+
+// Files `std` keeps to itself whose methods every program has all the
+// same, and the name of their page.
+UNNAMED := [("std/parse.nox"&, "i32.parse, f64.parse"&)];
+
+// Finds the modules, from what lib/std.nox exports, and their entries.
+Library.read := proc(this: *mut Self, root: *str, repo: *str) -> Result(Error) {
+    this*.root = root;
+    this*.repo = repo;
+    a := this*.a;
+    first := try this.file("std.nox"&);
+    try this.module(first, "std"&, "std/index.html"&);
+    try this.module(try this.file("builtin.nox"&), "builtin"&, "std/builtin.html"&);
+    // a module's parts come after it, so the shortest name is found first
+    with n: usize = 0 while n < this*.modules.elems.len {
+        defer n += 1;
+        module := this*.modules.elems[n]*;
+        names := this*.files.elems[module.file]*.decls.elems;
+        for d: in names {
+            if !d*.exported { continue }
+            if (try this.imported(module.file, d*))? => at: {
+                try this.module(at, try f"{module.name}.{d*.name}".allocate(a), try page_of(a, module.name, d*.name));
+            } else if module.file == first and d*.given == .within {
+                // `List := import("std/list.nox").List`: a page of its own
+                path := d*.given.within.0;
+                at := try this.file(try beside(a, this*.files.elems[first]*.path, path));
+                try this.module(at, try f"std.{d*.name}".allocate(a), try page_of(a, "std"&, stem(path)));
+            }
+        }
+        if module.file == first {
+            for u: in UNNAMED {
+                try this.module(try this.file(u.0), u.1, try page_of(a, "std"&, stem(u.0)));
+            }
+        }
+    }
+    for n: in 0..this*.modules.elems.len {
+        try this.collect(n);
+    }
+    // a name is documented on its own file's page when that is a module,
+    // else on the first that has it; std and its prelude only gather names
+    for round: in 0..3 {
+        for module: in this*.modules.elems, m: in 0.. {
+            gathers := m == 0 or module*.name.eq("std.prelude"&);
+            for e: in module*.entries.elems, n: in 0.. {
+                if round == 0 and e*.file != module*.file or round == 1 and gathers { continue }
+                key := try this.key(e*.file, this*.files.elems[e*.file]*.decls.elems[e*.decl]*.path);
+                if this*.places&.get(key)? => place: {
+                    if place.module != m or place.entry != n { e*.same = place }
+                } else {
+                    try this*.places mut&.put(a, key, .{ .module = m, .entry = n });
+                }
+            }
+        }
+    }
+    return .ok;
+};
+
+// The module that an exported name stands for: `import("fs.nox")` itself,
+// or another name of the file for one (`tar := tar_module;`).
+Library.imported := proc(this: *mut Self, at: usize, d: Decl) -> Result(Error, ?usize) {
+    given := d.given;
+    if given.other => name: {
+        i := this.index_of(at, name)? orelse return null;
+        given = this*.files.elems[at]*.decls.elems[i]*.given;
+    }
+    path := given.file orelse return null;
+    return try this.file(try beside(this*.a, this*.files.elems[at]*.path, path));
+};
+
+Library.module := proc(this: *mut Self, at: usize, name: *str, out: *str) -> Result(Error) {
+    file := this*.files.elems[at];
+    if file*.module != null { return .ok }
+    file*.module = this*.modules.elems.len;
+    try this*.modules mut&.append(this*.a, .{ .file = at, .name = name, .out = out, .summary = first_sentence(file*.doc) });
+    return .ok;
+};
+
+Library.key := proc(this: *mut Self, file: usize, path: *str) -> Result(AllocError, *str) {
+    return try f"{file}:{path}".allocate(this*.a);
+};
+
+// `std.crypto` and `x509`: `std/crypto.x509.html`.
+page_of := proc(a: Allocator, module: *str, name: *str) -> Result(AllocError, *str) {
+    if module.eq("std"&) { return try f"std/{name}.html".allocate(a) }
+    parts := module.part("std."&.len if module.starts_with("std."&) else 0, module.len);
+    return try f"std/{parts}.{name}.html".allocate(a);
+};
+
+// `std/hash_map.nox`: `hash_map`.
+stem := proc(path: *str) -> *str {
+    from: usize = 0;
+    if path.last_index_of_scalar('/')? => i: { from = i + 1 }
+    return path.part(from, path.len - ".nox"&.len);
+};
+
+// `path` as written in the file at `from`; "builtin" is lib/builtin.nox.
+beside := proc(a: Allocator, from: *str, path: *str) -> Result(AllocError, *str) {
+    if path.eq("builtin"&) { return "builtin.nox"& }
+    dir := from.part(0, from.last_index_of_scalar('/')? orelse 0);
+    rest := path;
+    while rest.starts_with("../"&) {
+        rest = rest.part(3, rest.len);
+        dir = dir.part(0, dir.last_index_of_scalar('/')? orelse 0);
+    }
+    if dir.len == 0 { return rest }
+    return try f"{dir}/{rest}".allocate(a);
+};
+
+// ------------------------------------------------------------------ files
+
+// The file at `path`, read the first time it is asked for.
+Library.file := proc(this: *mut Self, path: *str) -> Result(Error, usize) {
+    a := this*.a;
+    if this*.by_path&.get(path)? => n: { return n }
+    source := try (*str).parse(try fs.read_file(this*.s, a, try f"{this*.root}/{path}".allocate(a)));
+    reader := Reader{ .a = a, .source = source };
+    try reader mut&.start(path);
+    file := File{ .path = path, .doc = try without_name(a, reader&.top()) };
+    try reader mut&.declarations(file.decls mut&, reader.tokens.len - 1, ""&, ""&);
+    for d: in file.decls.elems {
+        for name: in reader.exports.elems {
+            // (what a namespace holds goes with it)
+            if name*.eq(d*.path) or d*.path.len > name*.len and d*.path.starts_with(name*) and d*.path[name*.len]* == '.' { d*.exported = true }
+        }
+    }
+    n := this*.files.elems.len;
+    try this*.files mut&.append(a, file);
+    try this*.by_path mut&.put(a, path, n);
+    return n;
+};
+
+// Reads the declarations of a file from its tokens: enough of the
+// language for that, and the compiler's own lexer.
+Reader := struct {
+    a: Allocator,
+    source: *str,
+    lines: List(*str) = .{ },
+    starts: List(usize) = .{ },         // where each line starts
+    tokens: *[]lexer.Token = std.mem.empty(lexer.Token),
+    exports: List(*str) = .{ },
+    at: usize = 0,                      // the next token
+};
+
+Reader.start := proc(this: *mut Self, path: *str) -> Result(Error) {
+    a := this*.a;
+    switch lexer.tokenize(a, this*.source) {
+        .ok => tokens: do { this*.tokens = tokens }
+        .err do { std.panic(f"library: {path} doesn't read as Nox") }
+    }
+    at: usize = 0;
+    with it := this*.source.split("\n"&) while it mut&.next()? => line: {
+        try this*.lines mut&.append(a, line);
+        try this*.starts mut&.append(a, at);
+        at += line.len + 1;
+    }
+    return .ok;
+};
+
+// The comment at the top of the file. One that sits right on a
+// declaration belongs to that, but for the file's own `export` and imports.
+Reader.top := proc(this: *Self) -> *str {
+    n: usize = 0;
+    while n < this*.lines.elems.len and this*.lines.elems[n]*.starts_with("//"&) { n += 1 }
+    if n == 0 or n == this*.lines.elems.len { return ""& }
+    next := this*.lines.elems[n]*;
+    if next.len > 0 and !next.starts_with("export"&) and !next.contains(":= import("&) { return ""& }
+    return this*.source.part(0, this*.starts.elems[n]*);
+};
+
+// `// std.archive: tar and ...` without the name, which is the page's title.
+without_name := proc(a: Allocator, doc: *str) -> Result(AllocError, *str) {
+    line := doc.part(0, doc.index_of_scalar('\n')? orelse doc.len);
+    for mark: in [": "&, " -- "&] {
+        i := line.index_of(mark)? orelse continue;
+        name := line.part(0, i);
+        if !name.starts_with("// std."&) and !name.ends_with(".nox"&) or name.count(" "&) != 1 { continue }
+        first := i + mark.len;
+        letter := std.ascii.to_upper(line[first]*);
+        return try f"// {letter#c}{doc.part(first + 1, doc.len)}".allocate(a);
+    }
+    return doc;
+};
+
+Reader.is := proc(this: *Self, at: usize, text: *str) -> bool {
+    return at < this*.tokens.len and this*.tokens[at]*.text.eq(text);
+};
+
+// Where token `at` starts in the source.
+Reader.offset := proc(this: *Self, at: usize) -> usize {
+    t := this*.tokens[at];
+    line := this*.lines.elems[t*.line - 1]*;
+    col: u32 = 1;
+    for c: in line, i: in 0.. {
+        if c* & 0xc0 == 0x80 { continue }       // (columns count characters)
+        if col == t*.col { return this*.starts.elems[t*.line - 1]* + i }
+        col += 1;
+    }
+    return this*.starts.elems[t*.line - 1]* + line.len;
+};
+
+// The token after the bracket that closes the one at `at`.
+Reader.past := proc(this: *Self, at: usize) -> usize {
+    depth: usize = 0;
+    n := at;
+    while n < this*.tokens.len {
+        if this.is(n, "("&) or this.is(n, "["&) or this.is(n, "{"&) { depth += 1 }
+        if this.is(n, ")"&) or this.is(n, "]"&) or this.is(n, "}"&) {
+            depth -= 1;
+            if depth == 0 { return n + 1 }
+        }
+        n += 1;
+    }
+    return n;
+};
+
+// The first of `what` from `at` that is in no bracket opened after it.
+Reader.find := proc(this: *Self, at: usize, end: usize, what: *str) -> usize {
+    n := at;
+    while n < end {
+        if this.is(n, what) { return n }
+        n = this.past(n) if this.is(n, "("&) or this.is(n, "["&) or this.is(n, "{"&) else n + 1;
+    }
+    return end;
+};
+
+// The statements up to token `end`, all of them outside procedures: those
+// of the file, of a `with` block, of a namespace called `prefix`.
+Reader.declarations := proc(this: *mut Self, out: *mut List(Decl), end: usize, prefix: *str, needs: *str) -> Result(Error) {
+    a := this*.a;
+    wanted := needs;
+    while this*.at < end {
+        at := this*.at;
+        if this.is(at, "export"&) {
+            this*.at = this.past(at + 1);
+            for t: in this*.tokens[at + 2..this*.at - 1] {
+                if t*.kind.ident => name: { try this*.exports mut&.append(a, name) }
+            }
+        } else if this.is(at, "with"&) {
+            open := this.find(at, end, "{"&);
+            close := this.past(open);
+            this*.at = open + 1;
+            try this.declarations(out, close - 1, prefix, ""&);
+            this*.at = close;
+        } else if this.is(at, "if"&) {
+            // (what only some targets have isn't shown twice)
+            this*.at = this.past(this.find(at, end, "{"&));
+            while this.is(this*.at, "else"&) {
+                this*.at = this.past(this.find(this*.at, end, "{"&));
+            }
+        } else {
+            stop := this.find(at, end, ";"&);
+            this*.at = stop + 1;
+            if this.is(at, "require"&) and this.is(at + 1, "("&) {
+                text := this*.source.part(this.offset(at), this.offset(stop));
+                wanted = text if wanted.len == 0 else try f"{wanted}\n{text}".allocate(a);
+                continue;
+            }
+            colon := this.find(at, stop, ":"&);
+            colon = std.math.min(colon, this.find(at, stop, ":="&));
+            if colon == stop or this.is(at, "using"&) { continue }
+            try this.declaration(out, at, colon, stop, prefix, wanted);
+        }
+    }
+    return .ok;
+};
+
+Reader.declaration := proc(this: *mut Self, out: *mut List(Decl), at: usize, colon: usize, stop: usize, prefix: *str, needs: *str) -> Result(Error) {
+    a := this*.a;
+    // `static x`, `static.thread x`, `extern "c" x`: the name is what is
+    // left before the colon
+    named := at;
+    with n := at while n + 1 < colon {
+        n += 1;
+        before := this*.tokens[n - 1];
+        t := this*.tokens[n];
+        apart := t*.line != before*.line or this.offset(n) > this.offset(n - 1) + before*.text.len;
+        keyword := t*.kind == .ident or t*.text.starts_with("("&);
+        if apart and keyword and (before*.kind == .string or before*.text.eq("static"&) or before*.text.eq("extern"&) or before*.text.eq("thread"&)) { named = n }
+    }
+    from := this.offset(at);
+    name := this*.source.part(this.offset(named), this.offset(colon)).trim_end(" "&);
+    if prefix.len > 0 { name = try f"{prefix}.{name}".allocate(a) }
+    name = try unquoted(a, name);
+    path := try plain_path(a, name);
+    // the value starts after `:=`, or after the `=` that follows a type
+    value := colon + 1;
+    if this.is(colon, ":"&) {
+        value = this.find(colon, stop, "="&) + 1;
+    }
+    given: Given = .value;
+    shown := this.offset(stop);
+    long := true;           // cut when it takes many lines
+    if value < stop {
+        if this.is(value, "import"&) and this.is(value + 1, "("&) {
+            called := this*.tokens[value + 2]*.text.trim("\""&);
+            // (`import("c")`, a C header and the program's `import("root")` have no page)
+            if called.ends_with(".nox"&) or called.eq("builtin"&) {
+                given = .{ .file = called };
+                if value + 6 == stop { given = .{ .within = (called, this*.tokens[value + 5]*.text) } }
+            }
+        } else if this.is(value, "namespace"&) {
+            given = .space;
+            shown = this.offset(value) + "namespace"&.len;
+        } else if this.is(value, "proc"&) {
+            given = .procedure;
+            open := this.body(value, stop);
+            makes_type := open < stop and this.is(open - 1, "type"&);
+            if makes_type { given = .made }
+            // a procedure returning a struct says what the type is made of
+            says := false;
+            for n: in open + 1..stop {
+                if makes_type and this.is(n - 1, "return"&) and (this.is(n, "struct"&) or this.is(n, "union"&)) { says = true }
+            }
+            if open < stop and !says { shown = this.offset(open) }
+        } else if this.is(value, "struct"&) or this.is(value, "union"&) {
+            given = .made;
+            long = false;
+        } else {
+            plain := true;
+            for n: in value..stop {
+                expected := (n - value) % 2 == 0 and this*.tokens[n]*.kind == .ident or (n - value) % 2 == 1 and this.is(n, "."&);
+                if !expected { plain = false }
+            }
+            if plain { given = .{ .other = this*.source.part(this.offset(value), this.offset(stop)) } }
+        }
+    }
+    code := try dedent(a, this*.source.part(from, shown).trim_end(" \n"&), this*.tokens[at]*.col - 1);
+    if long { code = try shortened(a, code) }
+    if given == .space { code = try f"{code} \{ ... }".allocate(a) }
+    doc := try this.comment(this*.tokens[at]*.line);
+    // names that follow one another without an empty line share a comment
+    if doc.len == 0 and at > 0 and out*.elems.len > 0 and this.is(at - 1, ";"&) and this*.tokens[at - 1]*.line + 1 == this*.tokens[at]*.line {
+        doc = out*.elems[out*.elems.len - 1]*.doc;
+    }
+    head: *str = ""&;
+    if path.last_index_of_scalar('.')? => i: { head = path.part(0, i) }
+    try out.append(a, .{
+        .name = name,
+        .path = path,
+        .head = head,
+        .doc = doc,
+        .code = code,
+        .line = this*.tokens[at]*.line,
+        .given = given,
+        .needs = needs,
+        .exported = false,
+    });
+    if given == .space {
+        this*.at = value + 2;
+        try this.declarations(out, stop - 1, name, needs);
+        this*.at = stop + 1;
+    }
+    return .ok;
+};
+
+// The `{` of a procedure's body: the one that is closed right before the
+// end of the declaration. `stop` when it has none (a procedure's type).
+Reader.body := proc(this: *Self, at: usize, stop: usize) -> usize {
+    n := at;
+    while n < stop {
+        n = this.find(n, stop, "{"&);
+        if n == stop or this.past(n) == stop { return n }
+        n = this.past(n);
+    }
+    return stop;
+};
+
+// The comment that ends on the line above `line`, without its `//`.
+Reader.comment := proc(this: *Self, line: u32) -> Result(AllocError, *str) {
+    from := usize.from(line) - 1;
+    while from > 0 and is_comment(this*.lines.elems[from - 1]*) { from -= 1 }
+    text: String = .{ };
+    for l: in this*.lines.elems[from..usize.from(line) - 1] {
+        try text mut&.print(this*.a, f"{l*.trim_start(" "&)}\n");
+    }
+    return text.text;
+};
+
+is_comment := proc(line: *str) -> bool {
+    text := line.trim_start(" "&);
+    // (`// ---- files` starts a part of the file)
+    return text.starts_with("//"&) and !text.starts_with("// ---"&);
+};
+
+// `File.@"size"` is written `file.size()`.
+unquoted := proc(a: Allocator, name: *str) -> Result(AllocError, *str) {
+    i := name.index_of(".@\""&)? orelse return name;
+    if name.contains(" "&) and name[i..].contains(" "&) { return name }
+    return try f"{name.part(0, i + 1)}{name.part(i + 3, name.len - 1)}".allocate(a);
+};
+
+// `HashMap(K, V).get`: `HashMap.get`; `(*mut []T).fill`: `[]T.fill`.
+plain_path := proc(a: Allocator, name: *str) -> Result(AllocError, *str) {
+    out: String = .{ };
+    i: usize = 0;
+    if name.starts_with("("&) {
+        close := name.index_of(")."&)? orelse name.len - 1;
+        inner := name.part(1, close);
+        for before: in ["*"&, "mut "&] {
+            if inner.starts_with(before) { inner = inner.part(before.len, inner.len) }
+        }
+        try out mut&.append(a, inner);
+        i = close + 1;
+    }
+    depth: usize = 0;
+    while i < name.len {
+        c := name[i]*;
+        if c == '(' { depth += 1 }
+        if depth == 0 and c != '@' and c != '"' { try out mut&.append(a, name.part(i, i + 1)) }
+        if c == ')' { depth -= 1 }
+        i += 1;
+    }
+    return out.text;
+};
+
+// `text` with `n` spaces less before each line but the first.
+dedent := proc(a: Allocator, text: *str, n: usize) -> Result(AllocError, *str) {
+    out: String = .{ };
+    first := true;
+    with it := text.split("\n"&) while it mut&.next()? => line: {
+        if !first { try out mut&.append(a, "\n"&) }
+        spaces: usize = 0;
+        while !first and spaces < n and spaces < line.len and line[spaces]* == ' ' { spaces += 1 }
+        try out mut&.append(a, line.part(spaces, line.len));
+        first = false;
+    }
+    return out.text;
+};
+
+// The first lines of a long value, a table say.
+shortened := proc(a: Allocator, code: *str) -> Result(AllocError, *str) {
+    MOST := 24;
+    KEPT := 8;
+    if code.count("\n"&) < MOST { return code }
+    end: usize = 0;
+    for _ in 0..KEPT {
+        end += (code[end..].index_of("\n"&)? orelse 0) + 1;
+    }
+    return try f"{code.part(0, end)}    // ...".allocate(a);
+};
+
+// ------------------------------------------------------------------ entries
+
+// What module `n` shows: the names it exports, each type followed by what
+// is attached to it, and methods of types from elsewhere (`(*[]T).contains`).
+Library.collect := proc(this: *mut Self, n: usize) -> Result(Error) {
+    module := this*.modules.elems[n];
+    at := module*.file;
+    decls := this*.files.elems[at]*.decls.elems;
+    for d: in decls, i: in 0.. {
+        if d*.path.contains(" "&) { continue }      // `@"checked from"`: the compiler's
+        if d*.head.len > 0 {
+            // (a namespace's names follow it, a type's methods the type)
+            if d*.exported and this.namespace(at, d*.head) or !this.is_local(at, d*.head) {
+                try this.enter(n, at, i, d*.name, d*.path, this.has(at, d*.head));
+            }
+            continue;
+        }
+        if !d*.exported { continue }
+        if (try this.imported(at, d*))? => other: {
+            part := this*.files.elems[other]*.module? orelse continue;
+            module = this*.modules.elems[n];
+            try module*.parts mut&.append(this*.a, part);
+        } else if d*.given == .within or d*.given == .other {
+            found := (try this.origin(at, d*.path))? orelse (at, i);
+            try this.shown(n, found.0, found.1, d*.name);
+        } else {
+            try this.shown(n, at, i, d*.name);
+        }
+        decls = this*.files.elems[at]*.decls.elems;
+    }
+    return .ok;
+};
+
+// A name and, when it is a type, what is attached to it.
+Library.shown := proc(this: *mut Self, n: usize, at: usize, i: usize, name: *str) -> Result(Error) {
+    d := this*.files.elems[at]*.decls.elems[i]*;
+    try this.enter(n, at, i, name, name, false);
+    if d.given == .space { return .ok }
+    for m: in this*.files.elems[at]*.decls.elems, k: in 0.. {
+        if !m*.head.eq(d.path) or m*.path.contains(" "&) { continue }
+        rest := m*.name.part(d.name.len, m*.name.len);
+        last := m*.path.part(d.path.len, m*.path.len);
+        try this.enter(n, at, k, try f"{name}{rest}".allocate(this*.a), try f"{name}{last}".allocate(this*.a), true);
+    }
+    return .ok;
+};
+
+Library.enter := proc(this: *mut Self, n: usize, at: usize, i: usize, name: *str, path: *str, member: bool) -> Result(Error) {
+    module := this*.modules.elems[n];
+    id := try id_of(this*.a, path);
+    count: usize = 1;
+    base := id;
+    with k: usize = 0 while k < module*.entries.elems.len {
+        if module*.entries.elems[k]*.id.eq(id) {
+            count += 1;
+            id = try f"{base}-{count}".allocate(this*.a);
+            k = 0;
+            continue;
+        }
+        k += 1;
+    }
+    try module*.entries mut&.append(this*.a, .{ .file = at, .decl = i, .name = name, .id = id, .member = member });
+    return .ok;
+};
+
+// `[]T.contains`: `T.contains`.
+id_of := proc(a: Allocator, path: *str) -> Result(AllocError, *str) {
+    out: String = .{ };
+    for c: in path, i: in 0.. {
+        if std.ascii.is_alnum(c*) or c* == '_' or c* == '.' { try out mut&.append(a, path.part(i, i + 1)) }
+    }
+    return out.text;
+};
+
+Library.has := proc(this: *mut Self, at: usize, path: *str) -> bool {
+    return this.index_of(at, path) != null;
+};
+
+// Whether the file declares the type that `path` starts with, rather than
+// attaching something to one it imports.
+Library.is_local := proc(this: *mut Self, at: usize, path: *str) -> bool {
+    i := this.index_of(at, path.part(0, path.index_of_scalar('.')? orelse path.len))? orelse return false;
+    switch this*.files.elems[at]*.decls.elems[i]*.given {
+        .within, .other do { return false }
+        else { return true }
+    }
+};
+
+Library.namespace := proc(this: *mut Self, at: usize, path: *str) -> bool {
+    i := this.index_of(at, path)? orelse return false;
+    return this*.files.elems[at]*.decls.elems[i]*.given == .space;
+};
+
+Library.index_of := proc(this: *mut Self, at: usize, path: *str) -> ?usize {
+    for d: in this*.files.elems[at]*.decls.elems, i: in 0.. {
+        if d*.path.eq(path) { return i }
+    }
+    return null;
+};
+
+// Where the name that `path` stands for in a file is declared, through
+// imports and other names: `os.Handle` in std/fs.nox is `Handle` of
+// std/os.nox. Null when it is no name of the library (a module, say).
+Library.origin := proc(this: *mut Self, at: usize, path: *str) -> Result(Error, ?(usize, usize)) {
+    first := path;
+    rest: *str = ""&;
+    if path.index_of_scalar('.')? => i: { (first, rest) = (path.part(0, i), path.part(i + 1, path.len)) }
+    n := this.index_of(at, first)? orelse return null;
+    d := this*.files.elems[at]*.decls.elems[n]*;
+    a := this*.a;
+    switch d.given {
+        .file => file: do {
+            if rest.len == 0 { return null }
+            return this.origin(try this.file(try beside(a, this*.files.elems[at]*.path, file)), rest);
+        }
+        .within => w: do {
+            whole := w.1 if rest.len == 0 else try f"{w.1}.{rest}".allocate(a);
+            return this.origin(try this.file(try beside(a, this*.files.elems[at]*.path, w.0)), whole);
+        }
+        .other => name: do {
+            if name.eq(first) { return (at, n) }
+            whole := name if rest.len == 0 else try f"{name}.{rest}".allocate(a);
+            if (try this.origin(at, whole))? => found: { return found }
+            return (at, n) if rest.len == 0 else null;
+        }
+        else { }
+    }
+    if rest.len == 0 { return (at, n) }
+    k := this.index_of(at, path)? orelse return null;
+    if this*.files.elems[at]*.decls.elems[k]*.given == .other { return (at, k) }
+    return (at, k);
+};
+
+// ------------------------------------------------------------------ pages
+
+// The address of what `path` names in a file, from another page of std/;
+// null when it has none.
+Library.address := proc(this: *mut Self, at: usize, path: *str) -> Result(Error, ?*str) {
+    a := this*.a;
+    name := path;
+    file := at;
+    if name.starts_with("std."&) {
+        file = 0;
+        name = name.part("std."&.len, name.len);
+    }
+    if (try this.module_named(file, name))? => m: {
+        return this*.modules.elems[m]*.out.part("std/"&.len, this*.modules.elems[m]*.out.len);
+    }
+    if name.contains("."&) and file > 0 and !this.has(file, name.part(0, name.index_of_scalar('.')?)) {
+        return this.address(0, name);       // `thread.Mutex` in a file that doesn't import it
+    }
+    found := (try this.origin(file, name))? orelse return null;
+    key := try this.key(found.0, this*.files.elems[found.0]*.decls.elems[found.1]*.path);
+    place := this*.places&.get(key)? orelse return null;
+    module := this*.modules.elems[place.module];
+    return try f"{module*.out.part("std/"&.len, module*.out.len)}#{module*.entries.elems[place.entry]*.id}".allocate(a);
+};
+
+Library.module_named := proc(this: *mut Self, at: usize, name: *str) -> Result(Error, ?usize) {
+    first := name.part(0, name.index_of_scalar('.')? orelse name.len);
+    i := this.index_of(at, first)? orelse return null;
+    if this*.files.elems[at]*.decls.elems[i]*.given.file => path: {
+        other := try this.file(try beside(this*.a, this*.files.elems[at]*.path, path));
+        if first.len == name.len { return this*.files.elems[other]*.module }
+        return this.module_named(other, name.part(first.len + 1, name.len));
+    }
+    return null;
+};
+
+// Module `n` as a page: what its file says about it, its names, then an
+// entry for each. `links` is for the links written in comments.
+Library.render := proc(this: *mut Self, n: usize, links: markdown.Links) -> Result(Error, Shown) {
+    a := this*.a;
+    module := this*.modules.elems[n]*;
+    file := this*.files.elems[module.file]*;
+    h: String = .{ };
+    toc: List(markdown.Heading) = .{ };
+    title: String = .{ };
+    try highlight.escape(a, title mut&, "The standard library"& if n == 0 else module.name);
+    try h mut&.print(a, f"<h1>{title.text if n == 0 else try f"<code>{title.text}</code>".allocate(a)}</h1>\n");
+    try h mut&.print(a, f"<p class=\"from\"><a href=\"{this*.repo}/blob/main/lib/{file.path}\">lib/{file.path}</a></p>\n");
+    if n == 0 {
+        try h mut&.append(a, "<p>Every name of the library, module by module, from the comments in its source. The <a href=\"../reference/stdlib.html\">guide to the library</a> says what goes with what; the <a href=\"../learn/tour.html\">tour</a> shows it at work.</p>\n"&);
+    } else {
+        try this.comment(h mut&, module.file, file.doc, links);
+    }
+    if module.parts.elems.len > 0 {
+        try h mut&.append(a, "<h2 id=\"modules\">Modules</h2>\n<div class=\"table\"><table class=\"names\">\n"&);
+        try toc mut&.append(a, .{ .level = 2, .id = "modules"&, .html = "Modules"& });
+        listed: List(usize) = .{ };
+        try listed mut&.extend(a, module.parts.elems);
+        if n == 0 {
+            // what `std` exports from a file of its own, and `builtin`
+            for m: in this*.modules.elems, k: in 0.. {
+                inner := m*.name.starts_with("std."&) and m*.name.count("."&) > 1;
+                if k > 0 and !inner and listed.elems.index_of_scalar(k) == null { try listed mut&.append(a, k) }
+            }
+            modules := this*.modules.elems;
+            for i: in 1..listed.elems.len {
+                j := i;
+                while j > 0 and sorted_name(modules[listed.elems[j]*]*.name).order(sorted_name(modules[listed.elems[j - 1]*]*.name)) == .less {
+                    std.mem.swap(listed.elems[j], listed.elems[j - 1]);
+                    j -= 1;
+                }
+            }
+        }
+        for part: in listed.elems {
+            m := this*.modules.elems[part*];
+            try h mut&.print(a, f"<tr><td><a href=\"{m*.out.part("std/"&.len, m*.out.len)}\"><code>{m*.name}</code></a></td><td>");
+            try this.comment(h mut&, m*.file, m*.summary, links);
+            try h mut&.append(a, "</td></tr>\n"&);
+        }
+        try h mut&.append(a, "</table></div>\n"&);
+    }
+    try this.names(h mut&, n);
+    elsewhere := false;
+    for e: in this*.modules.elems[n]*.entries.elems {
+        if e*.same != null {
+            elsewhere = true;
+        } else {
+            try this.entry(h mut&, toc mut&, n, e*, links);
+        }
+    }
+    if elsewhere {
+        try toc mut&.append(a, .{ .level = 2, .id = "elsewhere"&, .html = "From other modules"& });
+        try h mut&.append(a, "<h2 id=\"elsewhere\">From other modules</h2>\n<div class=\"table\"><table class=\"names\">\n"&);
+        for e: in this*.modules.elems[n]*.entries.elems {
+            place := e*.same? orelse continue;
+            if e*.member { continue }           // (a type's methods are there with it)
+            other := this*.modules.elems[place.module]*;
+            same := other.entries.elems[place.entry]*;
+            to := other.out.part("std/"&.len, other.out.len) if place.module != n else ""&;
+            try h mut&.print(a, f"<tr id=\"{e*.id}\"><td><code>");
+            try highlight.escape(a, h mut&, e*.name);
+            // (`std.List` is the page's name and the type's)
+            whole := other.name if other.name.ends_with(same.name) else try f"{other.name}.{same.name}".allocate(a);
+            try h mut&.print(a, f"</code></td><td><a href=\"{to}#{same.id}\"><code>");
+            try highlight.escape(a, h mut&, whole);
+            try h mut&.append(a, "</code></a></td><td>"&);
+            d := this*.files.elems[same.file]*.decls.elems[same.decl];
+            try this.comment(h mut&, same.file, first_sentence(d*.doc), links);
+            try h mut&.append(a, "</td></tr>\n"&);
+        }
+        try h mut&.append(a, "</table></div>\n"&);
+    }
+    return Shown{ .title = title.text, .html = h.text, .toc = toc.elems };
+};
+
+// `std.List` goes among the modules by its letter.
+sorted_name := proc(name: *str) -> *str {
+    return name.part("std."&.len, name.len) if name.starts_with("std."&) else name;
+};
+
+// The page's names: a line for each type with what is attached to it, the
+// others one after another.
+Library.names := proc(this: *mut Self, h: *mut String, n: usize) -> Result(Error) {
+    a := this*.a;
+    entries := this*.modules.elems[n]*.entries.elems;
+    listed: List(*Entry) = .{ };
+    for e: in entries {
+        if e*.same == null { try listed mut&.append(a, e) }
+    }
+    if listed.elems.len < 4 { return .ok }
+    try h.append(a, "<ul class=\"index\">\n"&);
+    flows := false;             // in a line of names with nothing attached
+    of: *str = ""&;             // the type whose methods the line lists
+    for entry: in listed.elems, i: in 0.. {
+        e := entry**;
+        head := this*.files.elems[e.file]*.decls.elems[e.decl]*.head;
+        // `.get` after `HashMap` or `(*[]T).eq`
+        attached := e.member or head.len > 0 and head.eq(of);
+        alone := !attached and head.len == 0 and (i + 1 == listed.elems.len or !listed.elems[i + 1]**.member);
+        if attached or alone and flows {
+            try h.append(a, " "&);
+        } else {
+            if i > 0 { try h.append(a, "</li>\n"&) }
+            try h.append(a, "<li>"&);
+            flows = alone;
+        }
+        of = head;
+        shown := e.name;
+        if attached { shown = shown.part(shown.last_index_of_scalar('.')? orelse 0, shown.len) }
+        try h.print(a, f"<a{" class=\"of\""& if attached else ""&} href=\"#{e.id}\"><code>");
+        try highlight.escape(a, h, shown);
+        try h.append(a, "</code></a>"&);
+    }
+    try h.append(a, "</li>\n</ul>\n"&);
+    return .ok;
+};
+
+Library.entry := proc(this: *mut Self, h: *mut String, toc: *mut List(markdown.Heading), n: usize, e: Entry, links: markdown.Links) -> Result(Error) {
+    a := this*.a;
+    file := this*.files.elems[e.file]*;
+    d := file.decls.elems[e.decl]*;
+    level: u8 = 3 if e.member else 2;
+    heading: String = .{ };
+    try heading mut&.append(a, "<code>"&);
+    try highlight.escape(a, heading mut&, e.name);
+    try heading mut&.append(a, "</code>"&);
+    try toc.append(a, .{ .level = level, .id = e.id, .html = heading.text });
+    try h.print(a, f"<h{level} id=\"{e.id}\">{heading.text}<a class=\"source\" href=\"{this*.repo}/blob/main/lib/{file.path}#L{d.line}\">source</a></h{level}>\n");
+    try h.append(a, "<pre class=\"code sig\"><code>"&);
+    if d.needs.len > 0 {
+        // what the types must be, as the `with` block has it
+        try highlight.nox_code(a, h, d.needs);
+        try h.append(a, "\n"&);
+    }
+    code: String = .{ };
+    try highlight.nox_code(a, code mut&, d.code);
+    try this.linked(h, e.file, code.text);
+    try h.append(a, "</code></pre>\n"&);
+    return this.comment(h, e.file, d.doc, links);
+};
+
+// Highlighted code whose type names lead to their entries.
+Library.linked := proc(this: *mut Self, h: *mut String, at: usize, html: *str) -> Result(Error) {
+    a := this*.a;
+    TYPE := "<span class=\"ty\">"&;
+    rest := html;
+    while rest.index_of(TYPE)? => i: {
+        from := i + TYPE.len;
+        end := from + (rest[from..].index_of("</span>"&)? orelse 0);
+        name := rest.part(from, end);
+        try h.append(a, rest.part(0, i));
+        // `os.Error`: the module is the name before the dot
+        before := try text_of(a, rest.part(0, i));
+        first := before.len;
+        while first > 0 and (std.ascii.is_alnum(before[first - 1]*) or before[first - 1]* == '_' or before[first - 1]* == '.') { first -= 1 }
+        whole := try f"{before.part(first, before.len)}{name}".allocate(a);
+        // (the first on its line is the name being declared)
+        address: ?*str = null;
+        if i > 0 { address = try this.address(at, whole) }
+        if address? => to: {
+            try h.print(a, f"<a class=\"ty\" href=\"{to}\">{name}</a>");
+        } else {
+            try h.append(a, rest.part(i, end + "</span>"&.len));
+        }
+        rest = rest.part(end + "</span>"&.len, rest.len);
+    }
+    try h.append(a, rest);
+    return .ok;
+};
+
+// The last line of `html` without its tags.
+text_of := proc(a: Allocator, html: *str) -> Result(AllocError, *str) {
+    from: usize = 0;
+    if html.last_index_of_scalar('\n')? => i: { from = i + 1 }
+    out: String = .{ };
+    rest := html.part(from, html.len);
+    while rest.index_of_scalar('<')? => i: {
+        try out mut&.append(a, rest.part(0, i));
+        rest = rest.part(i + (rest[i..].index_of_scalar('>')? orelse rest.len - i - 1) + 1, rest.len);
+    }
+    try out mut&.append(a, rest);
+    return out.text;
+};
+
+// ------------------------------------------------------------------ comments
+
+// A comment as HTML, the names in its `code` leading to their entries.
+Library.comment := proc(this: *mut Self, h: *mut String, at: usize, doc: *str, links: markdown.Links) -> Result(Error) {
+    a := this*.a;
+    if doc.len == 0 { return .ok }
+    page := markdown.Doc.new(a, links);
+    try page mut&.render(try as_markdown(a, doc));
+    return this.named(h, at, page.html.text, ""&, .every);
+};
+
+// Which `code` leads to the library: `std.fs.File` only, also `fs` at the
+// start of a list's item (the guide to the library), or every name.
+Which := union { full:, items:, every: };
+
+// `html` with the names in its `code` leading to their entries, as the
+// file `at` would resolve them. `folder` is the way to std/ from the page.
+Library.named := proc(this: *mut Self, h: *mut String, at: usize, html: *str, folder: *str, which: Which) -> Result(Error) {
+    a := this*.a;
+    CODE := "<code>"&;
+    rest := html;
+    while rest.index_of(CODE)? => i: {
+        from := i + CODE.len;
+        end := from + (rest[from..].index_of("</code>"&)? orelse 0);
+        name := rest.part(from, end);
+        before := rest.part(0, i);
+        try h.append(a, before);
+        bare := name.part(0, name.index_of_scalar('(')? orelse name.len);
+        wanted := which == .every or bare.starts_with("std."&) or which == .items and (before.ends_with("<li>"&) or before.ends_with("<li><strong>"&));
+        address: ?*str = null;
+        if wanted and is_name(bare) and !within(h*.text, "a"&) and !within(h*.text, "h1"&) and !within(h*.text, "h2"&) and !within(h*.text, "h3"&) {
+            address = try this.address(at, bare);
+        }
+        if address? => to: {
+            try h.print(a, f"<a href=\"{folder}{to}\"><code>{name}</code></a>");
+        } else {
+            try h.append(a, rest.part(i, end + "</code>"&.len));
+        }
+        rest = rest.part(end + "</code>"&.len, rest.len);
+    }
+    try h.append(a, rest);
+    return .ok;
+};
+
+// Whether the end of `html` is inside a `tag` that isn't closed yet.
+within := proc(html: *str, tag: *str) -> bool {
+    at := html.len;
+    while html[0..at].last_index_of_scalar('<')? => i: {
+        rest := html.part(i + 1, html.len);
+        closes := rest.starts_with("/"&);
+        if closes { rest = rest.part(1, rest.len) }
+        if rest.starts_with(tag) and (rest[tag.len]* == ' ' or rest[tag.len]* == '>') { return !closes }
+        if rest.starts_with("p>"&) or rest.starts_with("li>"&) or rest.starts_with("pre"&) { return false }
+        at = i;
+    }
+    return false;
+};
+
+is_name := proc(text: *str) -> bool {
+    for c: in text {
+        if !std.ascii.is_alnum(c*) and c* != '_' and c* != '.' { return false }
+    }
+    return text.len > 0 and !text.starts_with("."&) and !text.ends_with("."&);
+};
+
+// A comment's text as Markdown: without the `//`, its examples (lines set
+// further in than the text, after an empty line or a colon) as code, or as
+// they are when they aren't Nox (a list of names and what each is for).
+as_markdown := proc(a: Allocator, doc: *str) -> Result(AllocError, *str) {
+    out: String = .{ };
+    example: String = .{ };         // the lines of the one being read
+    before: *str = ""&;
+    with it := doc.trim_end("\n"&).split("\n"&) while it mut&.next()? => raw: {
+        line := raw.part(2, raw.len) if raw.starts_with("//"&) else raw;
+        if line.starts_with(" "&) { line = line.part(1, line.len) }
+        text := line.trim_start(" "&);
+        further := line.len >= text.len + 2 and text.len > 0;
+        listed := text.starts_with("- "&) or text.starts_with("* "&);
+        inside := example.text.len > 0;
+        if further and (inside or !listed and (before.len == 0 or before.ends_with(":"&))) {
+            try example mut&.print(a, f"{line.part(2, line.len)}\n");
+        } else if inside and text.len == 0 {
+            try example mut&.append(a, "\n"&);
+        } else {
+            try put_example(a, out mut&, example mut&);
+            try out mut&.print(a, f"{line}\n");
+        }
+        before = text;
+    }
+    try put_example(a, out mut&, example mut&);
+    return out.text;
+};
+
+put_example := proc(a: Allocator, out: *mut String, example: *mut String) -> Result(AllocError) {
+    if example*.text.len == 0 { return .ok }
+    kind: *str = ""&;
+    for mark: in [":="&, "{"&, ");\n"&] {
+        if example*.text.contains(mark) { kind = "nox"& }
+    }
+    try out.print(a, f"\n<!-- fragment -->\n```{kind}\n{example*.text.trim_end("\n"&)}\n```\n\n");
+    example.clear();
+    return .ok;
+};
+
+// The first sentence of a file's comment, as a comment.
+first_sentence := proc(doc: *str) -> *str {
+    end := doc.len;
+    for i: in 1..doc.len {
+        if doc[i]* != '\n' and doc[i]* != ' ' { continue }
+        if doc[i - 1]* == '.' or doc[i..].starts_with("\n//\n"&) {
+            end = i;
+            break;
+        }
+    }
+    return doc.part(0, end).trim_end(":"&);
+};

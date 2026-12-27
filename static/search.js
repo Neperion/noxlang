@@ -8,7 +8,7 @@
   if (!opener) return;
   const MOST = 30, PER_PAGE = 3;
   // Parts read less often than the book and the reference come after them.
-  const WEIGHT = [[/^reference\/(internals|roadmap|friction)\./, 0.5], [/^blog\//, 0.6], [/^compare\//, 0.8]];
+  const WEIGHT = [[/^std\/(builtin|os\.linux|crypto\.)/, 0.8], [/^reference\/(internals|roadmap|friction)\./, 0.5], [/^blog\//, 0.6], [/^compare\//, 0.8]];
 
   let index = null, loading = null;
   // sections: { url, page, part, heading, text, and both in lower case }

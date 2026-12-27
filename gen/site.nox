@@ -21,6 +21,7 @@ using std.prelude;
 markdown := import("markdown.nox");
 blogs := import("blog.nox");
 search := import("search.nox");
+library := import("library.nox");
 fs := std.fs;
 mem := std.mem;
 Stream := std.Stream;
@@ -29,7 +30,7 @@ Page := struct {
     src: *str,          // the file it comes from
     as_doc: *str,       // where it sits among the docs: its links are relative to that
     out: *str,          // where it goes in the site
-    section: *str,      // "book", "learn", "reference", "compare", "blog"; "" at the top
+    section: *str,      // "book", "learn", "reference", "std", "compare", "blog"; "" at the top
     home: bool = false, // the home page: no sidebars
     title: *str = ""&,
     body: *str = ""&,
@@ -38,6 +39,7 @@ Page := struct {
     is_index: bool = false, // a blog's index, or the page of all blogs
     text: *str = ""&,       // the Markdown after the front matter
     meta: blogs.Meta = .{ },
+    module: ?usize = null,  // a page of the standard library: which of its modules
 };
 
 Blog := struct {
@@ -73,6 +75,7 @@ Site := struct {
     blogs: List(Blog) = .{ },
     by_doc: HashMap(*str, usize) = .{ },
     current: usize = 0,
+    library: library.Library,
 };
 
 // The sidebar's order; pages not listed follow in file name order.
@@ -85,6 +88,7 @@ ORDER := [
     "reference/safety.html"&,
     "reference/internals.html"&,
     "reference/roadmap.html"&,
+    "reference/history.html"&,
     "reference/friction.html"&,
     "compare/decisions.html"&,
     "compare/zig.html"&,
@@ -95,6 +99,7 @@ SECTIONS := [
     ("learn"&, "Learn"&),
     ("book"&, "The book"&),
     ("reference"&, "Reference"&),
+    ("std"&, "Standard library"&),
     ("compare"&, "Compare"&),
     ("blog"&, "Blog"&),
 ];
@@ -116,6 +121,7 @@ main := proc() -> Result(Error) {
         .repo = "https://github.com/Neperion/nox"&,
         .site_repo = "https://github.com/Neperion/noxlang"&,
         .base = home,
+        .library = library.Library.new(a, Stream.blocking()),
     };
     args := std.os.args();
     with i: usize = 1 while i + 1 < args.len {
@@ -133,6 +139,7 @@ main := proc() -> Result(Error) {
             std.os.exit(2);
         }
     }
+    try site.library mut&.read(try f"{site.core}/lib".allocate(a), site.repo);
     try site mut&.collect();
     for page: in site.pages.elems, n: in 0.. {
         site.current = n;
@@ -177,9 +184,11 @@ Site.collect := proc(this: *mut Self) -> Result(Error) {
             try this.add(.{ .src = path*, .as_doc = try f"docs/{rel}".allocate(a), .out = out, .section = section_of(out) });
         }
     }
+    try this.collect_library();
     try this.collect_blogs();
     std.sort.sort_by(this*.pages.elems, proc(x: Page, y: Page) -> bool {
-        return x.out.order(y.out) == .less;
+        // (without the ending: `crypto` before its part `crypto.aes`)
+        return x.out.part(0, x.out.len - 5).order(y.out.part(0, y.out.len - 5)) == .less;
     });
     for page: in this*.pages.elems, n: in 0.. {
         try this*.by_doc mut&.put(a, page*.as_doc, n);
@@ -199,6 +208,23 @@ Site.collect := proc(this: *mut Self) -> Result(Error) {
     for blog: in this*.blogs.elems {
         std.sort.sort_by(blog*.posts.elems, proc(x: usize, y: usize) -> bool {
             return pages[x]*.meta.date.order(pages[y]*.meta.date) == .greater;
+        });
+    }
+    return .ok;
+};
+
+// A page for each module of the standard library (gen/library.nox).
+Site.collect_library := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    lib := this*.library&;
+    for module: in lib*.modules.elems, n: in 0.. {
+        try this.add(.{
+            .src = try f"{this*.core}/lib/{lib*.files.elems[module*.file]*.path}".allocate(a),
+            .as_doc = try f"docs/{module*.out.part(0, module*.out.len - 5)}.md".allocate(a),
+            .out = module*.out,
+            .section = "std"&,
+            .title = module*.name,
+            .module = n,
         });
     }
     return .ok;
@@ -286,6 +312,13 @@ Site.files := proc(this: *mut Self, root: *str) -> Result(Error, *[]*str) {
 Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     a := this*.a;
     if page*.src.len == 0 { return .ok }       // made by write_blog
+    if page*.module? => n: {
+        shown := try this*.library mut&.render(n, .{ .ctx = usize.from(this), .rewrite = rewrite& });
+        page*.body = shown.html;
+        page*.toc = shown.toc;
+        page*.title = shown.title;
+        return .ok;
+    }
     if page*.blog == null {
         // a page may start with a summary, as a post does
         page*.meta = try blogs.front_matter(a, try (*str).parse(try fs.read_file(this*.s, a, page*.src)));
@@ -300,6 +333,14 @@ Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     }
     try doc mut&.render(text);
     page*.body = doc.html.text;
+    if page*.section.eq("book"&) or page*.section.eq("learn"&) or page*.section.eq("reference"&) {
+        // `std.fs.read_file` leads to its entry (elsewhere it may be Zig's);
+        // the guide to the library also names what each of its items is about
+        body: String = .{ };
+        which: library.Which = .items if page*.out.eq("reference/stdlib.html"&) else .full;
+        try this*.library mut&.named(body mut&, 0, doc.html.text, try f"{root_of(page*.out)}std/".allocate(a), which);
+        page*.body = body.text;
+    }
     page*.toc = doc.toc.elems;
     page*.title = doc.title? orelse page*.out;
     if page*.meta.title.len > 0 {
@@ -513,7 +554,7 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
         ("play.html"&, "Playground"&, "play"&),
         ("install.html"&, "Install"&, "install"&),
     ] {
-        here := page*.section.eq(item.2) or page*.out.starts_with(item.2) and page*.section.len == 0;
+        here := page*.section.eq(item.2) or page*.section.eq("std"&) and item.2.eq("reference"&) or page*.out.starts_with(item.2) and page*.section.len == 0;
         mark: *str = " class=\"here\""& if here else ""&;
         try h.print(a, f"<a href=\"{root}{item.0}\"{mark}>{item.1}</a>");
     }
@@ -833,16 +874,31 @@ Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(All
     try h.print(a, f"<nav class=\"side\" aria-label=\"Pages\"><details open><summary class=\"section\">{section_name(page*.section)}</summary><ul>\n");
     for p: in try this.pages_of(page*.section) {
         mark: *str = " class=\"here\""& if p**.out.eq(page*.out) else ""&;
-        try h.print(a, f"<li><a href=\"{root}{p**.out}\"{mark}>{p**.title}</a></li>\n");
+        // a module's own parts show beside them and it
+        if p**.module != null and page*.module != null and !beside(p**.title, page*.title) { continue }
+        title := p**.title.part("std."&.len, p**.title.len) if p**.title.starts_with("std."&) else p**.title;
+        try h.print(a, f"<li><a href=\"{root}{p**.out}\"{mark}>{title}</a></li>\n");
+        // the library's own pages go with the guide to it
+        if p**.out.eq("reference/stdlib.html"&) {
+            try h.print(a, f"<li><a href=\"{root}std/index.html\">Library, name by name</a></li>\n");
+        }
     }
     try h.append(a, "</ul></details></nav>\n"&);
     try h.append(a, FOLD&);
     return .ok;
 };
 
+// Whether the list beside the page of module `here` has `name`: the
+// library's modules, and the parts of the one it is or is in.
+beside := proc(name: *str, here: *str) -> bool {
+    if !name.starts_with("builtin."&) and (!name.starts_with("std."&) or name.count("."&) < 2) { return true }
+    parent := name.part(0, name.last_index_of_scalar('.')? orelse 0);
+    return here.eq(parent) or here.starts_with(parent) and here[parent.len]* == '.';
+};
+
 // Folds the list on a phone (the width style.css puts it above the page
-// at), and keeps it open beside the page.
-FOLD := "<script>(() => { const list = document.querySelector('nav.side details'), phone = matchMedia('(max-width: 760px)'); const fold = () => { list.open = !phone.matches; list.firstElementChild.tabIndex = phone.matches ? 0 : -1; }; fold(); phone.addEventListener('change', fold); })()</script>\n";
+// at), and keeps it open beside the page, a long one turned to the page in it.
+FOLD := "<script>(() => { const list = document.querySelector('nav.side details'), phone = matchMedia('(max-width: 760px)'); const fold = () => { list.open = !phone.matches; list.firstElementChild.tabIndex = phone.matches ? 0 : -1; }; fold(); phone.addEventListener('change', fold); const side = list.parentElement, here = list.querySelector('.here'); if (here && here.offsetTop > side.clientHeight - 40) side.scrollTop = here.offsetTop - side.clientHeight / 2; })()</script>\n";
 
 // Links to the section's pages before and after, in the order of the list
 // beside them. The index is that list again, so it is no page to go on
@@ -850,7 +906,7 @@ FOLD := "<script>(() => { const list = document.querySelector('nav.side details'
 Site.prev_next := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
     a := this*.a;
     root := root_of(page*.out);
-    if page*.out.ends_with("index.html"&) { return .ok }
+    if page*.out.ends_with("index.html"&) or page*.module != null { return .ok }
     pages := try this.pages_of(page*.section);
     try h.append(a, "<nav class=\"prev-next\" aria-label=\"Previous and next page\">"&);
     for p: in pages, n: in 0.. {
