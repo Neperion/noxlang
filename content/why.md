@@ -15,8 +15,8 @@ special case, Nox looks for the rule underneath.
 
 It doesn't prove memory safety, and it has no ecosystem yet.
 [The end of this page](#what-nox-is-not) says what else it isn't. The
-sections before it are the six things we'd miss most in another
-language. Each is short, and links to the post that argues it at length.
+sections before it are what we'd miss most in another language, kept
+short, with links to the posts that argue each at length.
 
 ## One arrow for a value that may not be there
 
