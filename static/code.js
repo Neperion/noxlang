@@ -30,6 +30,27 @@
     b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.innerHTML = ICON[icon];
     return b;
   };
+  // a button that copies the text `text()` gives when it's clicked
+  function copyButton(text, title) {
+    const copy = button('copy', title);
+    copy.addEventListener('click', async () => {
+      const copied = text();
+      let ok = false;
+      try { await navigator.clipboard.writeText(copied); ok = true; } catch {
+        // pages in a frame may not have the clipboard API: the old way
+        const t = document.createElement('textarea');
+        t.value = copied; t.style.position = 'fixed'; t.style.opacity = '0';
+        document.body.appendChild(t); t.select();
+        try { ok = document.execCommand('copy'); } catch {}
+        t.remove();
+      }
+      if (ok) { copy.innerHTML = ICON.done; copy.classList.add('done'); copy.title = 'Copied'; }
+      else copy.title = 'Could not copy';
+      setTimeout(() => { copy.innerHTML = ICON.copy; copy.classList.remove('done'); copy.title = title; }, 1500);
+    });
+    return copy;
+  }
+  window.noxCopyButton = copyButton;   // (the playground's: play/play.js)
   // Otus marks the blocks that go wrong on purpose (data-otus), as Ferris
   // does in Rust's book.
   const OTUS = {
@@ -60,23 +81,7 @@
       });
       bar.appendChild(eye);
     }
-    const copy = button('copy', 'Copy');
-    copy.addEventListener('click', async () => {
-      const text = shown(pre);
-      let ok = false;
-      try { await navigator.clipboard.writeText(text); ok = true; } catch {
-        // pages in a frame may not have the clipboard API: the old way
-        const t = document.createElement('textarea');
-        t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
-        document.body.appendChild(t); t.select();
-        try { ok = document.execCommand('copy'); } catch {}
-        t.remove();
-      }
-      if (ok) { copy.innerHTML = ICON.done; copy.classList.add('done'); copy.title = 'Copied'; }
-      else copy.title = 'Could not copy';
-      setTimeout(() => { copy.innerHTML = ICON.copy; copy.classList.remove('done'); copy.title = 'Copy'; }, 1500);
-    });
-    bar.appendChild(copy);
+    bar.appendChild(copyButton(() => shown(pre), 'Copy'));
     if (pre.hasAttribute('data-play')) {
       const name = pre.dataset.play;
       const parts = name ? [...document.querySelectorAll('pre.code[data-play]')].filter(p => p.dataset.play === name) : [pre];
