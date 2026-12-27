@@ -91,8 +91,7 @@ checks cost.
 `std.Stream` is how Nox code waits: on files, sockets, processes, timers,
 other tasks. Its event loop, `Stream.Evented`, now runs on io_uring on
 Linux, on an I/O completion port on Windows and on kqueue for macOS and
-FreeBSD (so far tested on Linux through libkqueue, not on those
-systems), with `poll` as the fallback. Tasks run on stacks of their own,
+FreeBSD (tested on a Mac since; on FreeBSD not yet), with `poll` as the fallback. Tasks run on stacks of their own,
 each sized from what its procedure needs (`builtin.stack_need`, the
 same computation as `nox stack`), with a guard page below. A new
 warning finds calls that would block the whole thread inside code that
