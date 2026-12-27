@@ -86,7 +86,11 @@ A lesson is `lessons/NN-name.md`: its text, the program it starts from
 ```` ```output ```` block with what that prints, which is how the page
 tells that a reader's program is right. A lesson whose solution has no
 output is done when its tests pass. `gen/check.nox` runs both programs:
-the solution must be right, and the start must not be.
+the solution must be right, and the start must not be. The page also asks
+for a program without warnings, whose `main` and tests are the lesson's
+own where the exercise is elsewhere, and with what `uses:` in the front
+matter names, if anything. Let an exercise run on several values, so that
+the answer can't just be typed in.
 `static/play/lessons.js` keeps a reader's programs and progress in their
 browser.
 

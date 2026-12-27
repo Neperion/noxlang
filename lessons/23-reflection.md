@@ -27,18 +27,24 @@ Planet := struct {
     radius_km: f64,
 };
 
+Song := struct {
+    title: *str,
+    seconds: u32,
+    favourite: bool,
+};
+
 with T: type {
     show := proc(value: T) {
+        println(f"{T} has {T.fields.len} fields");
         for f: in T.fields {
-            println(f"{f.name} = {f.get(value)}");
+            println(f"  {f.name} = {f.get(value)}");
         }
     };
 }
 
 main := proc() {
-    saturn := Planet{ .name = "Saturn"&, .moons = 274, .rings = true, .radius_km = 58232.0 };
-    println(f"{saturn.type} has {saturn.type.fields.len} fields");
-    show(saturn);
+    show(Planet{ .name = "Saturn"&, .moons = 274, .rings = true, .radius_km = 58232.0 });
+    show(Song{ .title = "Blue in Green"&, .seconds = 337, .favourite = true });
 };
 ```
 
@@ -54,23 +60,31 @@ Planet := struct {
     radius_km: f64,
 };
 
+Song := struct {
+    title: *str,
+    seconds: u32,
+    favourite: bool,
+};
+
 with T: type {
     show := proc(value: T) {
+        println(f"{T} has {T.fields.len} fields");
         for f: in T.fields {
-            if f.value_type.is.number() { println(f"{f.name} = {f.get(value)}") }
+            if f.value_type.is.number() { println(f"  {f.name} = {f.get(value)}") }
         }
     };
 }
 
 main := proc() {
-    saturn := Planet{ .name = "Saturn"&, .moons = 274, .rings = true, .radius_km = 58232.0 };
-    println(f"{saturn.type} has {saturn.type.fields.len} fields");
-    show(saturn);
+    show(Planet{ .name = "Saturn"&, .moons = 274, .rings = true, .radius_km = 58232.0 });
+    show(Song{ .title = "Blue in Green"&, .seconds = 337, .favourite = true });
 };
 ```
 
 ```output
 Planet has 4 fields
-moons = 274
-radius_km = 58232.0
+  moons = 274
+  radius_km = 58232.0
+Song has 3 fields
+  seconds = 337
 ```

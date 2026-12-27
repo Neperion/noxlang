@@ -21,17 +21,21 @@ word is already there, add 1 to its count.
 std := import("std.nox");
 using std.prelude;
 
+count_words := proc(a: Allocator, text: *str, counts: *mut HashMap(*str, u32)) -> Result(Error) {
+    with words := text.split(" "&) while words mut&.next()? => word: {
+        try counts.put(a, word, 1);
+    }
+    return .ok;
+};
+
 main := proc() -> Result(Error) {
     a := std.heap.allocator;
-    text := "to be or not to be"&;
     counts: HashMap(*str, u32) = .{ };
     defer counts mut&.drop(a);
+    try count_words(a, "to be or not to be"&, counts mut&);
+    try count_words(a, "the cat and the dog and the bird"&, counts mut&);
 
-    with words := text.split(" "&) while words mut&.next()? => word: {
-        try counts mut&.put(a, word, 1);
-    }
-
-    for word: in ["to"&, "be"&, "or"&, "question"&] {
+    for word: in ["to"&, "or"&, "the"&, "and"&, "question"&] {
         println(f"{word}: {counts&.get(word)? orelse 0}");
     }
     return .ok;
@@ -43,21 +47,25 @@ main := proc() -> Result(Error) {
 std := import("std.nox");
 using std.prelude;
 
-main := proc() -> Result(Error) {
-    a := std.heap.allocator;
-    text := "to be or not to be"&;
-    counts: HashMap(*str, u32) = .{ };
-    defer counts mut&.drop(a);
-
+count_words := proc(a: Allocator, text: *str, counts: *mut HashMap(*str, u32)) -> Result(Error) {
     with words := text.split(" "&) while words mut&.next()? => word: {
-        if counts mut&.get_ptr(word)? => count: {
+        if counts.get_ptr(word)? => count: {
             count* += 1;
         } else {
-            try counts mut&.put(a, word, 1);
+            try counts.put(a, word, 1);
         }
     }
+    return .ok;
+};
 
-    for word: in ["to"&, "be"&, "or"&, "question"&] {
+main := proc() -> Result(Error) {
+    a := std.heap.allocator;
+    counts: HashMap(*str, u32) = .{ };
+    defer counts mut&.drop(a);
+    try count_words(a, "to be or not to be"&, counts mut&);
+    try count_words(a, "the cat and the dog and the bird"&, counts mut&);
+
+    for word: in ["to"&, "or"&, "the"&, "and"&, "question"&] {
         println(f"{word}: {counts&.get(word)? orelse 0}");
     }
     return .ok;
@@ -66,7 +74,8 @@ main := proc() -> Result(Error) {
 
 ```output
 to: 2
-be: 2
 or: 1
+the: 3
+and: 2
 question: 0
 ```

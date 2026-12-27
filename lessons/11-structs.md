@@ -39,6 +39,8 @@ main := proc() {
     println(f"{r.width} by {r.height}, area {r.area()}");
     r mut&.scale(10.0);
     println(f"{r.width} by {r.height}, area {r.area()}");
+    r mut&.scale(0.25);
+    println(f"{r.width} by {r.height}, area {r.area()}");
 };
 ```
 
@@ -72,10 +74,13 @@ main := proc() {
     println(f"{r.width} by {r.height}, area {r.area()}");
     r mut&.scale(10.0);
     println(f"{r.width} by {r.height}, area {r.area()}");
+    r mut&.scale(0.25);
+    println(f"{r.width} by {r.height}, area {r.area()}");
 };
 ```
 
 ```output
 4.0 by 2.0, area 8.0
 40.0 by 20.0, area 800.0
+10.0 by 5.0, area 50.0
 ```

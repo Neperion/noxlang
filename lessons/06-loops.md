@@ -10,8 +10,8 @@ Without it, `for i in ...` would use an `i` that already exists.
 `while` goes on as long as its condition holds. `break` leaves a loop, and
 `continue` starts its next turn.
 
-**Your turn.** The loop adds up every number below 1000. Make it add only
-those that 3 or 5 divide.
+**Your turn.** The inner loop adds up every number below `limit`. Make it add
+only those that 3 or 5 divide: below 10 these are 3, 5, 6 and 9.
 
 <!-- start -->
 ```nox
@@ -27,11 +27,13 @@ main := proc() {
     }
     println(f"27 takes {steps} steps to reach 1");
 
-    sum := 0;
-    for i: in 1..1000 {
-        sum += i;
+    for limit: in [10, 100, 1000] {
+        sum := 0;
+        for i: in 1..limit {
+            sum += i;
+        }
+        println(f"below {limit}, the sum is {sum}");
     }
-    println(f"the sum is {sum}");
 };
 ```
 
@@ -49,15 +51,19 @@ main := proc() {
     }
     println(f"27 takes {steps} steps to reach 1");
 
-    sum := 0;
-    for i: in 1..1000 {
-        if i % 3 == 0 or i % 5 == 0 { sum += i }
+    for limit: in [10, 100, 1000] {
+        sum := 0;
+        for i: in 1..limit {
+            if i % 3 == 0 or i % 5 == 0 { sum += i }
+        }
+        println(f"below {limit}, the sum is {sum}");
     }
-    println(f"the sum is {sum}");
 };
 ```
 
 ```output
 27 takes 111 steps to reach 1
-the sum is 233168
+below 10, the sum is 23
+below 100, the sum is 2318
+below 1000, the sum is 233168
 ```

@@ -21,7 +21,7 @@ using std.prelude;
 main := proc() {
     greet("Ada"&);
     greet("Grace"&, "Good morning"&);
-    for n: i32 in 2..20 {
+    for n: i32 in 2..30 {
         if is_prime(n) { print(f"{n} ") }
     }
     println("");
@@ -44,7 +44,7 @@ using std.prelude;
 main := proc() {
     greet("Ada"&);
     greet("Grace"&, "Good morning"&);
-    for n: i32 in 2..20 {
+    for n: i32 in 2..30 {
         if is_prime(n) { print(f"{n} ") }
     }
     println("");
@@ -65,5 +65,5 @@ is_prime := proc(n: i32) -> bool {
 ```output
 Hello, Ada!
 Good morning, Grace!
-2 3 5 7 11 13 17 19
+2 3 5 7 11 13 17 19 23 29
 ```

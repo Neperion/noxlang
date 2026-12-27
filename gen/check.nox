@@ -210,6 +210,10 @@ Checker.lesson := proc(this: *mut Self, lesson: *lessons.Lesson) -> Result(Error
         this*.failed += 1;
         eprintln(f"{lesson*.file}: the exercise is done from the start");
     }
+    if !solution.contains(lesson*.meta.uses) {
+        this*.failed += 1;
+        eprintln(f"{lesson*.file}: the solution has no '{lesson*.meta.uses}'");
+    }
     return .ok;
 };
 
@@ -222,6 +226,10 @@ Checker.wrong := proc(this: *mut Self, source: *str, want: ?*str) -> Result(Erro
     r := try process.run(this*.s, a, [this*.nox, command, "main.nox"&]&, .{ .cwd = this*.tmp });
     if r.term != .{ .exited = 0 } {
         return try f"failed ({r.term})\n{r.stdout#s}{r.stderr#s}".allocate(a);
+    }
+    // (the page doesn't take a program with a warning)
+    if r.stderr.contains(": warning: "&) {
+        return try f"has a warning:\n{r.stderr#s}".allocate(a);
     }
     if want? => w: {
         if !r.stdout.trim_end("\n "&).eq(w.trim_end("\n "&)) {

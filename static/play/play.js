@@ -222,7 +222,7 @@
       else if (m.code) finish(`Exit code ${m.code}.`, 'de', 'panics');
       else finish(out.textContent ? 'Finished.' : 'Finished, and printed nothing.', 'dm', well(r));
       // (it went well, but isn't what the lesson asks for)
-      if (lesson && !lesson.ran(!m.stopped && !m.code, printed) && !m.stopped && !m.code) pose('reading');
+      if (lesson && !lesson.ran(!m.stopped && !m.code, printed, count(r.err)) && !m.stopped && !m.code) pose('reading');
     };
     runner.postMessage({ program, input: input.value }, [program.buffer]);
     refresh();

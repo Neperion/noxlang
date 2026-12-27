@@ -12,8 +12,9 @@ of them. With `mut&`, the items can be changed.
 Going through a slice gives a pointer to each item, so the loop reads
 `n*` and could write to it.
 
-**Your turn.** `double` changes every number. Call it with only the last
-two.
+**Your turn.** `double_last_two` doubles every number. Make it pass on only the
+last two, however many there are. A slice has a `.len` too, and
+`numbers[i..]` is the part of it from item `i` to the end.
 
 <!-- start -->
 ```nox
@@ -30,11 +31,19 @@ double := proc(numbers: *mut []i32) {
     for n: in numbers { n* *= 2 }
 };
 
+double_last_two := proc(numbers: *mut []i32) {
+    double(numbers);
+};
+
 main := proc() {
     numbers: [4]i32 = [1, 2, 3, 4];
     println(f"the first two make {sum(numbers&[0..2])}");
-    double(numbers mut&[..]);
+    double_last_two(numbers mut&[..]);
     println(numbers);
+
+    more: [6]i32 = [5, 5, 5, 5, 5, 5];
+    double_last_two(more mut&[..]);
+    println(more);
 };
 ```
 
@@ -53,15 +62,24 @@ double := proc(numbers: *mut []i32) {
     for n: in numbers { n* *= 2 }
 };
 
+double_last_two := proc(numbers: *mut []i32) {
+    double(numbers[numbers.len - 2..]);
+};
+
 main := proc() {
     numbers: [4]i32 = [1, 2, 3, 4];
     println(f"the first two make {sum(numbers&[0..2])}");
-    double(numbers mut&[2..4]);
+    double_last_two(numbers mut&[..]);
     println(numbers);
+
+    more: [6]i32 = [5, 5, 5, 5, 5, 5];
+    double_last_two(more mut&[..]);
+    println(more);
 };
 ```
 
 ```output
 the first two make 3
 [1, 2, 6, 8]
+[5, 5, 5, 5, 10, 10]
 ```

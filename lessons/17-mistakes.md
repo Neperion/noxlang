@@ -12,7 +12,7 @@ This program has two of them:
 
 - `largest` returns the address of a variable that is gone once it
   returns.
-- `main` reads `name` after freeing it.
+- `goodbye` reads `name` after freeing it.
 
 **Your turn.** Fix both. `best` can be a pointer into `numbers`, which
 stays where it is: start it as `numbers[0]`, compare `n*` with `best*`, and
@@ -31,14 +31,21 @@ largest := proc(numbers: *[]i32) -> *i32 {
     return best&;
 };
 
-main := proc() -> Result(Error) {
-    a := std.heap.allocator;
-    numbers: [3]i32 = [3, 9, 4];
-    println(f"the largest is {largest(numbers&)*}");
-
-    name := try a.dupe_str("Ada"&);
+goodbye := proc(a: Allocator, who: *str) -> Result(Error) {
+    name := try a.dupe_str(who);
     a.free(name);
     println(f"goodbye, {name}");
+    return .ok;
+};
+
+main := proc() -> Result(Error) {
+    println(f"the largest is {largest([3, 9, 4]&)*}");
+    println(f"the largest is {largest([8, 1, 6]&)*}");
+
+    debug := std.heap.DebugAllocator.new(std.heap.allocator);
+    try goodbye(debug mut&.allocator(), "Ada"&);
+    try goodbye(debug mut&.allocator(), "Grace"&);
+    println(f"still in use: {debug&.live_count()}");
     return .ok;
 };
 ```
@@ -56,19 +63,29 @@ largest := proc(numbers: *[]i32) -> *i32 {
     return best;
 };
 
-main := proc() -> Result(Error) {
-    a := std.heap.allocator;
-    numbers: [3]i32 = [3, 9, 4];
-    println(f"the largest is {largest(numbers&)*}");
-
-    name := try a.dupe_str("Ada"&);
+goodbye := proc(a: Allocator, who: *str) -> Result(Error) {
+    name := try a.dupe_str(who);
     defer a.free(name);
     println(f"goodbye, {name}");
+    return .ok;
+};
+
+main := proc() -> Result(Error) {
+    println(f"the largest is {largest([3, 9, 4]&)*}");
+    println(f"the largest is {largest([8, 1, 6]&)*}");
+
+    debug := std.heap.DebugAllocator.new(std.heap.allocator);
+    try goodbye(debug mut&.allocator(), "Ada"&);
+    try goodbye(debug mut&.allocator(), "Grace"&);
+    println(f"still in use: {debug&.live_count()}");
     return .ok;
 };
 ```
 
 ```output
 the largest is 9
+the largest is 8
 goodbye, Ada
+goodbye, Grace
+still in use: 0
 ```
