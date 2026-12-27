@@ -26,7 +26,8 @@ Buttons, text fields, menus, tables, trees, docked panes and dialogs; text
 in Latin, Arabic, Hindi or Chinese; screen readers; high-DPI screens. Drawn
 on the processor or on the GPU.
 
-[ui on GitHub](https://github.com/Neperion/ui)
+[ui's website](https://neperion.github.io/ui/), with demos to try and edit, and
+[ui on GitHub](https://github.com/Neperion/ui).
 
 </div>
 <img src="made/ui.png" alt="The ui library's gallery: buttons, checkboxes, sliders, text fields, tabs and a list, each beside the line of Nox that makes it" width="2000" height="1008">
@@ -44,7 +45,8 @@ It reads and writes pictures (PNG, JPEG, WebP, GIF and more), reads sound
 (FLAC, Ogg Vorbis, Opus, MP3, WAV) and draws text from TrueType and OpenType
 fonts, all in Nox.
 
-[media on GitHub](https://github.com/Neperion/media)
+[media's website](https://neperion.github.io/media/), with tests for your
+keyboard, mouse and gamepads, and [media on GitHub](https://github.com/Neperion/media).
 
 </div>
 <img src="made/media.png" alt="media's keyboard tester: a keyboard on the screen, the keys held down lit in blue and the ones already pressed in green" width="2360" height="1280" loading="lazy">
@@ -62,7 +64,7 @@ On the desktop it draws through Vulkan, Direct3D 12 or Metal with
 wgpu-native, which it downloads by itself; in a page, through the browser's
 WebGPU.
 
-[gpu on GitHub](https://github.com/Neperion/gpu)
+[gpu on GitHub](https://github.com/Neperion/gpu).
 
 </div>
 
