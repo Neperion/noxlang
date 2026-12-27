@@ -11,7 +11,7 @@ Rust: about 535,000 lines, in eleven days, with Claude writing the code.
 In July Jarred Sumner wrote down why. Zig had made Bun possible, he says, and he
 doesn't blame it for what came next. But Bun mixes values that
 JavaScript's garbage collector owns with memory it frees by hand, and
-his team kept getting the second part wrong. The post lists the fixes of
+the second part kept going wrong. The post lists the fixes of
 one release: writes and reads after a free, a double free, buffers that
 leak when something fails half way.
 
@@ -177,8 +177,9 @@ read itself crashes. In a `fast` build with an ordinary allocator, it's
 whatever was left there.
 
 Rust refuses this one when the buffer and the borrow are both Rust's.
-Bun's post is candid that much of the boundary with the engine is
-`unsafe`, about 4% of the code.
+At the border with C++ they aren't. By the post's count about 4% of
+Bun's Rust is inside `unsafe`, mostly there, and there the compiler
+steps back as ours does.
 
 ## Forgotten on the way out
 
@@ -263,9 +264,9 @@ empty. That is the kind of program Nox is for, along with firmware,
 tools, games and compilers. Our own is one of them.
 
 What we'd take from the episode is the list itself. It is a plain record
-of how a skilled team gets manual memory wrong, sorted by kind. Two rows
-of our table say "error" because of checks we added this month. We'd
-like to move a third.
+of how a skilled team gets manual memory wrong, sorted by kind. The
+first "error" in our table comes from a check we added this week. We'd
+like to add another.
 
 ---
 
