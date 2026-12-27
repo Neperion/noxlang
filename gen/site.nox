@@ -8,7 +8,8 @@
 // pages that exist only on the site: install, community, playground).
 // content/index.md is the home page, and static/ is copied as it is.
 // Links between docs become links between pages; links to other files of
-// the repository go to GitHub.
+// the repository go to GitHub. search-index.js holds the text of every
+// page for the search (static/search.js), and sitemap.xml every address.
 //
 // The blogs come from blogs/: each folder is a blog with a blog.md (its
 // title, tagline and About), a theme.css (its look, under
@@ -18,6 +19,7 @@ std := import("std.nox");
 using std.prelude;
 markdown := import("markdown.nox");
 blogs := import("blog.nox");
+search := import("search.nox");
 fs := std.fs;
 mem := std.mem;
 Stream := std.Stream;
@@ -33,7 +35,7 @@ Page := struct {
     toc: *[]markdown.Heading = mem.empty(markdown.Heading),
     blog: ?usize = null,    // blog pages: which blog (null on the page of all blogs)
     is_index: bool = false, // a blog's index, or the page of all blogs
-    text: *str = ""&,       // blog pages: the Markdown after the front matter
+    text: *str = ""&,       // the Markdown after the front matter
     meta: blogs.Meta = .{ },
 };
 
@@ -64,7 +66,7 @@ Site := struct {
     www: *str,
     out: *str,
     repo: *str,
-    base: *str,             // the site's address, for feeds and share cards
+    base: *str,             // the site's address without a `/` at its end, for feeds and the pages' own addresses
     pages: List(Page) = .{ },
     blogs: List(Blog) = .{ },
     by_doc: HashMap(*str, usize) = .{ },
@@ -121,7 +123,7 @@ main := proc() -> Result(Error) {
         else if name.eq("--www"&) { site.www = value }
         else if name.eq("--out"&) { site.out = value }
         else if name.eq("--repo"&) { site.repo = value }
-        else if name.eq("--base"&) { site.base = value }
+        else if name.eq("--base"&) { site.base = value.trim_end("/"&) }
         else {
             eprintln(f"site: unknown option {name#s}");
             std.os.exit(2);
@@ -137,6 +139,8 @@ main := proc() -> Result(Error) {
     }
     try site mut&.copy_static();
     try site mut&.write_feeds();
+    try site mut&.write_search();
+    try site mut&.write_sitemap();
     println(f"site: {site.pages.elems.len} pages in {site.out}");
     return .ok;
 };
@@ -238,7 +242,7 @@ Site.collect_blogs := proc(this: *mut Self) -> Result(Error) {
             .meta = meta,
         });
     }
-    try this.add(.{ .src = ""&, .as_doc = "docs/blog/README.md"&, .out = "blog/index.html"&, .section = "blog"&, .is_index = true, .title = "Blogs"& });
+    try this.add(.{ .src = ""&, .as_doc = "docs/blog/README.md"&, .out = "blog/index.html"&, .section = "blog"&, .is_index = true, .title = "Blogs"&, .meta = .{ .summary = "The blogs of the Nox project, each with its own subject and voice: language design, the compiler, comparisons, bare metal, benchmarks, puzzles and news."& } });
     return .ok;
 };
 
@@ -278,7 +282,12 @@ Site.files := proc(this: *mut Self, root: *str) -> Result(Error, *[]*str) {
 Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     a := this*.a;
     if page*.src.len == 0 { return .ok }       // made by write_blog
-    text := page*.text if page*.blog != null else try (*str).parse(try fs.read_file(this*.s, a, page*.src));
+    if page*.blog == null {
+        // a page may start with a summary, as a post does
+        page*.meta = try blogs.front_matter(a, try (*str).parse(try fs.read_file(this*.s, a, page*.src)));
+        page*.text = page*.meta.body;
+    }
+    text := page*.text;
     doc := markdown.Doc.new(a, .{ .ctx = usize.from(this), .rewrite = rewrite& });
     // the examples of these pages are compiled by tests (core's tests/run.nox,
     // gen/check.nox), so every Nox block but a fragment opens in the playground
@@ -289,7 +298,7 @@ Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     page*.body = doc.html.text;
     page*.toc = doc.toc.elems;
     page*.title = doc.title? orelse page*.out;
-    if page*.is_index and page*.meta.title.len > 0 {
+    if page*.meta.title.len > 0 {
         page*.title = page*.meta.title;
     }
     return .ok;
@@ -462,22 +471,30 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
     if page*.body.contains(" data-lang="&) {
         try h.print(a, f"<script src=\"{root}code.js\" defer></script>\n");
     }
+    try h.print(a, f"<script src=\"{root}search.js\" defer></script>\n");
     try h.print(a, f"<link rel=\"icon\" href=\"{root}favicon.svg\" type=\"image/svg+xml\">\n<link rel=\"apple-touch-icon\" href=\"{root}apple-touch-icon.png\">\n");
-    // a post's summary, for search engines and for the card below
-    if page*.meta.summary.len > 0 {
-        plain := try String.from(a, page*.meta.summary);
-        try plain mut&.replace(a, "`"&, ""&);
-        summary := try blogs.xml_escape(a, plain.text);
+    // what the page is about, for search engines and for the card below
+    summary := try blogs.xml_escape(a, try this.description(page));
+    if summary.len > 0 {
         try h.print(a, f"<meta name=\"description\" content=\"{summary}\">\n<meta property=\"og:description\" content=\"{summary}\">\n");
     }
+    if page*.out.eq("404.html"&) {
+        try h.append(a, "<meta name=\"robots\" content=\"noindex\">\n"&);
+    } else {
+        address := try this.address(page);
+        try h.print(a, f"<link rel=\"canonical\" href=\"{address}\">\n<meta property=\"og:url\" content=\"{address}\">\n");
+    }
     // the card a link shows when it is shared (needs an absolute address)
-    try h.print(a, f"<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:image\" content=\"{this*.base}/social.png\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">\n</head>\n<body>\n");
+    kind: *str = "article"& if page*.meta.date.len > 0 else "website"&;
+    try h.print(a, f"<meta property=\"og:type\" content=\"{kind}\">\n<meta property=\"og:site_name\" content=\"Nox\">\n<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:image\" content=\"{this*.base}/social.png\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">\n</head>\n<body>\n");
     // the wordmark: dark letters on a light page, light letters on a dark one
     try h.print(a, f"<header class=\"top\"><a class=\"logo\" href=\"{root}index.html\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"{root}brand/nox-wordmark-on-dark.svg\"><img src=\"{root}brand/nox-wordmark-on-light.svg\" alt=\"Nox\" width=\"76\" height=\"28\"></picture></a><nav>");
     for item: in [
+        ("why.html"&, "Why Nox"&, "why"&),
         ("learn/tour.html"&, "Tour"&, "learn"&),
         ("book/index.html"&, "Book"&, "book"&),
         ("reference/language.html"&, "Reference"&, "reference"&),
+        ("compare/zig.html"&, "Compare"&, "compare"&),
         ("blog/index.html"&, "Blogs"&, "blog"&),
         ("play.html"&, "Playground"&, "play"&),
         ("install.html"&, "Install"&, "install"&),
@@ -486,8 +503,68 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
         mark: *str = " class=\"here\""& if here else ""&;
         try h.print(a, f"<a href=\"{root}{item.0}\"{mark}>{item.1}</a>");
     }
-    try h.print(a, f"<a href=\"{this*.repo}\">GitHub</a></nav></header>\n");
+    try h.print(a, f"<a href=\"{this*.repo}\">GitHub</a></nav><button class=\"search\" type=\"button\" aria-haspopup=\"dialog\" aria-keyshortcuts=\"/ Control+K Meta+K\">{SEARCH_ICON&}<span>Search</span><kbd>/</kbd></button></header>\n");
     return .ok;
+};
+
+SEARCH_ICON := "<svg viewBox=\"0 0 16 16\" width=\"15\" height=\"15\" aria-hidden=\"true\"><circle cx=\"6.8\" cy=\"6.8\" r=\"4.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/><path d=\"M10.4 10.4l4 4\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>";
+
+// The address `page` is published at; a folder's index is the folder's.
+Site.address := proc(this: *mut Self, page: *Page) -> Result(AllocError, *str) {
+    out := page*.out;
+    if out.eq("index.html"&) or out.ends_with("/index.html"&) {
+        out = out.part(0, out.len - "index.html"&.len);
+    }
+    return try f"{this*.base}/{out}".allocate(this*.a);
+};
+
+// What `page` is about in a sentence or two, as plain text: its summary,
+// else a blog's tagline, else its first paragraph, cut to what search
+// engines show.
+Site.description := proc(this: *mut Self, page: *Page) -> Result(Error, *str) {
+    a := this*.a;
+    if page*.meta.summary.len > 0 or page*.meta.tagline.len > 0 {
+        line := page*.meta.summary if page*.meta.summary.len > 0 else page*.meta.tagline;
+        return (try search.plain(a, try this.inline_html(line))).trim("\n "&);
+    }
+    from := page*.body.index_of("<p>"&)? orelse return ""&;
+    to := page*.body[from..].index_of("</p>"&)? orelse return ""&;
+    first := (try search.plain(a, page*.body.part(from, from + to))).trim("\n "&);
+    return try search.shorten(a, first, 160);
+};
+
+// Every page's address, for search engines.
+Site.write_sitemap := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    x: String = .{ };
+    try x mut&.append(a, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"&);
+    for page: in this*.pages.elems {
+        if page*.out.eq("404.html"&) { continue }
+        try x mut&.print(a, f"<url><loc>{try this.address(page)}</loc></url>\n");
+    }
+    try x mut&.append(a, "</urlset>\n"&);
+    return try fs.write_file(this*.s, try f"{this*.out}/sitemap.xml".allocate(a), x.text);
+};
+
+// The text of every page, by section, for static/search.js.
+Site.write_search := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    index := search.Index.new(a);
+    for page: in this*.pages.elems {
+        if page*.out.eq("404.html"&) or page*.src.len == 0 { continue }
+        // a title is text to a blog (from its front matter), HTML elsewhere
+        title := page*.title if page*.is_index else (try search.plain(a, page*.title)).trim("\n "&);
+        name := this*.blogs.elems[page*.blog?]*.meta.title if page*.blog != null else section_name(page*.section);
+        try index mut&.add(page*.out, "Home"& if page*.home else title, name, page*.body, page*.toc);
+    }
+    return try fs.write_file(this*.s, try f"{this*.out}/search-index.js".allocate(a), try index mut&.finish());
+};
+
+section_name := proc(section: *str) -> *str {
+    for s: in SECTIONS {
+        if s.0.eq(section) { return s.1 }
+    }
+    return section;
 };
 
 // The footer, and the page written out.
@@ -676,16 +753,14 @@ Site.feed := proc(this: *mut Self, dir: *str, title: *str, posts: *[]usize) -> R
     return .ok;
 };
 
-// The pages of `page`'s section, its index first.
+// The pages of `page`'s section, its index first. On a phone the list
+// stands above the page, so it is folded there: before it is drawn, by the
+// script right after it (without scripts it stays open).
 Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
     a := this*.a;
     root := root_of(page*.out);
-    name := page*.section;
-    for s: in SECTIONS {
-        if s.0.eq(page*.section) { name = s.1 }
-    }
     index := try f"{page*.section}/index.html".allocate(a);
-    try h.print(a, f"<nav class=\"side\"><p class=\"section\">{name}</p><ul>\n");
+    try h.print(a, f"<nav class=\"side\" aria-label=\"Pages\"><details open><summary class=\"section\">{section_name(page*.section)}</summary><ul>\n");
     listed: List(*Page) = .{ };
     for p: in this*.pages.elems {
         if p*.section.eq(page*.section) and p*.out.eq(index) { try listed mut&.append(a, p) }
@@ -707,9 +782,14 @@ Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(All
         mark: *str = " class=\"here\""& if p**.out.eq(page*.out) else ""&;
         try h.print(a, f"<li><a href=\"{root}{p**.out}\"{mark}>{p**.title}</a></li>\n");
     }
-    try h.append(a, "</ul></nav>\n"&);
+    try h.append(a, "</ul></details></nav>\n"&);
+    try h.append(a, FOLD&);
     return .ok;
 };
+
+// Folds the list on a phone (the width style.css puts it above the page
+// at), and keeps it open beside the page.
+FOLD := "<script>(() => { const list = document.querySelector('nav.side details'), phone = matchMedia('(max-width: 760px)'); const fold = () => { list.open = !phone.matches; list.firstElementChild.tabIndex = phone.matches ? 0 : -1; }; fold(); phone.addEventListener('change', fold); })()</script>\n";
 
 // Links to the chapters before and after, in file name order.
 Site.prev_next := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {

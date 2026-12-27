@@ -1,3 +1,7 @@
+---
+title: Playground
+summary: Write, check and run Nox programs in your browser, with nothing to install. The compiler runs on the page itself, so nothing you write is sent anywhere.
+---
 <div class="play-bar">
 <h1>Playground</h1>
 <button id="play-run" type="button" title="Compile and run (Ctrl+Enter)">Run</button>

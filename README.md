@@ -85,11 +85,12 @@ each of its tabs.
 | --- | --- |
 | `gen/site.nox` | finds the pages, lays them out, writes the site |
 | `gen/markdown.nox` | the Markdown the docs use, to HTML |
+| `gen/search.nox` | writes `search-index.js`, the text of every page by section, for the search (`static/search.js`) |
 | `gen/check.nox` | runs the Nox examples of `content/` and `blogs/` |
 | `gen/highlight.nox` | colours Nox code with the compiler's own lexer (`core/compiler/lexer.nox`), compiler messages and shell commands |
 | `content/` | pages that are only on the site: `index.md` (the home page), Why Nox, install, community, playground, the 404 page |
 | `blogs/` | the blogs: one folder each, with `blog.md`, its `theme.css` and its posts |
-| `static/` | copied as it is: the stylesheet, the icons, the share card, the brand files the pages use, the playground's scripts (`static/play/`) and `code.js`, which adds the copy, ▶ (playground) and eye (hidden lines) buttons to code blocks |
+| `static/` | copied as it is: the stylesheet, the icons, the share card, the brand files the pages use, the playground's scripts (`static/play/`) and `code.js`, which adds the copy, ▶ (playground) and eye (hidden lines) buttons to code blocks, and `search.js`, the search of the top bar |
 | `gen/play-highlight.nox` | `gen/highlight.nox` as a WebAssembly module, for the playground's editor |
 | `gen/play-bundle.sh` | writes the playground's `lib.txt`: the core library, the menu's examples and preprocessed C headers |
 | `play/` | examples of the playground's menu that aren't in the core repository |
@@ -98,6 +99,10 @@ Every `docs/X.md` of the core repository becomes `X.html` (a `README.md`
 becomes its folder's `index.html`); links between docs become links
 between pages, and links to other files of the repository go to GitHub.
 A page under `content/` links as if it were in `docs/`.
+
+Every page tells search engines what it is about: the `summary:` of its
+front matter (`---` lines at the top, for a post and for a page of
+`content/`), else its first sentences. `sitemap.xml` lists the pages.
 
 ## Publishing
 

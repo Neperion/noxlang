@@ -1,0 +1,176 @@
+// The text of the site's pages for its search (static/search.js): each
+// page cut at its headings, without the HTML. The file is a script, not
+// JSON alone, so that the search also works on pages opened from a folder.
+//
+//   index := Index.new(a);
+//   try index mut&.add(out, title, "The book"&, html, toc);  // per page
+//   text := try index mut&.finish();
+//
+//   noxSearch([
+//   ["book/03-numbers.html","3. Numbers","The book",[["","","Numbers are..."],["floats","Floats","..."]]],
+//   ...
+//   ]);
+std := import("std.nox");
+using std.prelude;
+markdown := import("markdown.nox");
+
+export { Index, plain, shorten }
+
+Index := struct {
+    a: Allocator,
+    js: String = .{ },
+};
+
+Index.new := proc(a: Allocator) -> Self {
+    return .{ .a = a };
+};
+
+// A page: its address in the site, title, the part of the site it is in,
+// its HTML and that HTML's `##` and `###` headings. What comes before the
+// first of them is a section without a heading.
+Index.add := proc(this: *mut Self, out: *str, title: *str, part: *str, html: *str, toc: *[]markdown.Heading) -> Result(Error) {
+    a := this*.a;
+    js := this*.js mut&;
+    try js.append(a, "noxSearch([\n["& if js*.text.len == 0 else ",\n["&);
+    try quote(a, js, out);
+    try js.append(a, ","&);
+    try quote(a, js, title);
+    try js.append(a, ","&);
+    try quote(a, js, part);
+    try js.append(a, ",["&);
+    id: *str = ""&;
+    heading: *str = ""&;
+    rest := html;
+    if html.index_of("</h1>"&)? => i: { rest = html.part(i + 5, html.len) }   // (the title has its own place)
+    for next: in toc {
+        tag := try f"<h{next*.level} id=\"{next*.id}\">".allocate(a);
+        at := rest.index_of(tag)? orelse continue;
+        try this.section(id, heading, rest.part(0, at));
+        try js.append(a, ","&);
+        id = next*.id;
+        heading = next*.html;
+        close := rest[at..].index_of("</h"&)? orelse 0;
+        rest = rest.part(at + close, rest.len);
+    }
+    try this.section(id, heading, rest);
+    try js.append(a, "]]"&);
+    return .ok;
+};
+
+Index.section := proc(this: *mut Self, id: *str, heading: *str, html: *str) -> Result(Error) {
+    a := this*.a;
+    js := this*.js mut&;
+    try js.append(a, "["&);
+    try quote(a, js, id);
+    try js.append(a, ","&);
+    try quote(a, js, (try plain(a, heading)).trim("\n "&));
+    try js.append(a, ","&);
+    try quote(a, js, (try plain(a, html)).trim("\n "&));
+    try js.append(a, "]"&);
+    return .ok;
+};
+
+Index.finish := proc(this: *mut Self) -> Result(Error, *str) {
+    try this*.js mut&.append(this*.a, "\n]);\n"&);
+    return this*.js.text;
+};
+
+// `text` as a JSON string.
+quote := proc(a: Allocator, js: *mut String, text: *str) -> Result(AllocError) {
+    try js.append(a, "\""&);
+    start: usize = 0;
+    for c: in text, i: in 0.. {
+        if c* != '"' and c* != '\\' and c* >= ' ' { continue }
+        try js.append(a, text.part(start, i));
+        switch c* {
+            '"' do { try js.append(a, "\\\""&) }
+            '\\' do { try js.append(a, "\\\\"&) }
+            '\n' do { try js.append(a, "\\n"&) }
+            else { try js.append(a, " "&) }
+        }
+        start = i + 1;
+    }
+    try js.append(a, text.part(start, text.len));
+    try js.append(a, "\""&);
+    return .ok;
+};
+
+// Tags that end a line of text.
+BLOCKS := ["p"&, "li"&, "ul"&, "ol"&, "tr"&, "td"&, "th"&, "pre"&, "div"&, "blockquote"&, "h1"&, "h2"&, "h3"&, "h4"&, "br"&, "hr"&, "details"&, "summary"&, "button"&, "option"&, "aside"&, "section"&];
+
+// The text of `html`: a line per paragraph, item, table cell and line of
+// code, its entities as the characters they stand for.
+plain := proc(a: Allocator, html: *str) -> Result(AllocError, *str) {
+    out: String = .{ };
+    code := false;          // in a <pre>, whose line ends count
+    i: usize = 0;
+    start: usize = 0;       // of the text not copied yet
+    while i < html.len {
+        c := html[i]*;
+        if c != '<' and c != '&' and (c != '\n' or code) {
+            i += 1;
+            continue;
+        }
+        try out mut&.append(a, html.part(start, i));
+        i += 1;
+        if c == '\n' {
+            try space(a, out mut&, " "&);
+        } else if c == '<' {
+            end := html[i..].index_of(">"&)? orelse html.len - i;
+            tag := html.part(i, i + end);
+            closes := tag.starts_with("/"&);
+            if closes { tag = tag.part(1, tag.len) }
+            name := tag.part(0, tag.index_of_scalar(' ')? orelse tag.len);
+            if name.eq("pre"&) { code = !closes }
+            for block: in BLOCKS {
+                if name.eq(block) {
+                    try space(a, out mut&, "\n"&);
+                    break;
+                }
+            }
+            i = min_of(i + end + 1, html.len);
+        } else {
+            text: *str = "&"&;
+            for e: in [("lt;"&, "<"&), ("gt;"&, ">"&), ("quot;"&, "\""&), ("amp;"&, "&"&)] {
+                if html[i..].starts_with(e.0) {
+                    text = e.1;
+                    i += e.0.len;
+                    break;
+                }
+            }
+            try out mut&.append(a, text);
+        }
+        start = i;
+    }
+    try out mut&.append(a, html.part(start, html.len));
+    return out.text;
+};
+
+min_of := proc(x: usize, y: usize) -> usize { return x if x < y else y };
+
+// One space or line end between two pieces of text; a line end wins.
+space := proc(a: Allocator, out: *mut String, what: *str) -> Result(AllocError) {
+    text := out*.text;
+    if text.len == 0 or text.ends_with("\n"&) { return .ok }
+    if text.ends_with(" "&) {
+        if what.eq(" "&) { return .ok }
+        out.truncate(text.len - 1);
+    }
+    try out.append(a, what);
+    return .ok;
+};
+
+// `text` in at most `most` bytes or so: its first sentences that fit, else
+// its first words and an ellipsis.
+shorten := proc(a: Allocator, text: *str, most: usize) -> Result(AllocError, *str) {
+    if text.len <= most { return text }
+    sentence: usize = 0;
+    word: usize = 0;
+    for i: in 1..most {
+        if text[i]* != ' ' { continue }
+        word = i;
+        if text[i - 1]* == '.' { sentence = i }
+    }
+    if sentence >= most / 2 { return text.part(0, sentence) }
+    return try f"{text.part(0, word).trim_end(",;: "&)}…".allocate(a);
+};
