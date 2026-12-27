@@ -221,6 +221,8 @@ Library.read := proc(this: *mut Self, root: *str, repo: *str) -> Result(Error) {
             gathers := m == 0 or module*.name.eq("std.prelude"&);
             for e: in module*.entries.elems, n: in 0.. {
                 if round == 0 and e*.file != module*.file or round == 1 and gathers { continue }
+                // (what the root declares itself under a heading is that page's)
+                if round == 0 and m == 0 and this.under_heading(e*.name) { continue }
                 key := try this.key(e*.file, this*.files.elems[e*.file]*.decls.elems[e*.decl]*.path);
                 if this*.places&.get(key)? => place: {
                     if place.module != m or place.entry != n { e*.same = place }
@@ -490,7 +492,8 @@ Reader.declarations := proc(this: *mut Self, out: *mut List(Decl), end: usize, p
                     line += 1;
                     if doc.0.len == 0 { continue }
                     under = this*.headings.elems.len;
-                    try this*.headings mut&.append(a, .{ .title = doc.0, .doc = doc.1 });
+                    // (indented as the list is)
+                    try this*.headings mut&.append(a, .{ .title = doc.0, .doc = try unindented(a, doc.1) });
                     line = doc.2;
                 }
                 try this*.exports mut&.append(a, .{ .name = name, .under = under });
@@ -652,6 +655,15 @@ Reader.comment := proc(this: *Self, line: u32) -> Result(AllocError, *str) {
     return text.text;
 };
 
+// `text` without the spaces its lines start with.
+unindented := proc(a: Allocator, text: *str) -> Result(AllocError, *str) {
+    out: String = .{ };
+    with it := text.split("\n"&) while it mut&.next()? => line: {
+        try out mut&.print(a, f"{line.trim_start(" "&)}\n");
+    }
+    return out.text;
+};
+
 is_comment := proc(line: *str) -> bool {
     text := line.trim_start(" "&);
     // (`// ---- files` starts a part of the file)
@@ -758,6 +770,14 @@ Library.collect := proc(this: *mut Self, n: usize) -> Result(Error) {
         decls = this*.files.elems[at]*.decls.elems;
     }
     return .ok;
+};
+
+// Whether the root exports `name` under a heading.
+Library.under_heading := proc(this: *Self, name: *str) -> bool {
+    for e: in this*.files.elems[0]*.exports {
+        if e*.name.eq(name) { return e*.under != null }
+    }
+    return false;
 };
 
 // What the root exports under a heading, in the order of its list.
@@ -1319,7 +1339,17 @@ put_example := proc(a: Allocator, out: *mut String, example: *mut String) -> Res
     for mark: in [":="&, "{"&, ");\n"&] {
         if example*.text.contains(mark) { kind = "nox"& }
     }
-    try out.print(a, f"\n<!-- fragment -->\n```{kind}\n{example*.text.trim_end("\n"&)}\n```\n\n");
+    // (indented by two spaces, or by more)
+    margin: usize = 1 << 20;
+    with it := example*.text.split("\n"&) while it mut&.next()? => line: {
+        if line.len > 0 { margin = std.math.min(margin, line.len - line.trim_start(" "&).len) }
+    }
+    try out.append(a, "\n<!-- fragment -->\n"&);
+    try out.print(a, f"```{kind}\n");
+    with it := example*.text.trim_end("\n"&).split("\n"&) while it mut&.next()? => line: {
+        try out.print(a, f"{line.part(std.math.min(margin, line.len), line.len)}\n");
+    }
+    try out.append(a, "```\n\n"&);
     example.clear();
     return .ok;
 };
