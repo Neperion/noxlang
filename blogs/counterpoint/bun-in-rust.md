@@ -4,7 +4,7 @@ summary: Bun's team moved half a million lines from Zig to Rust, and published t
 reply: Rewriting Bun in Rust | Jarred Sumner | 2026 | https://bun.com/blog/bun-in-rust
 reply: My Thoughts on the Bun Rust Rewrite | Andrew Kelley | 2026 | https://andrewkelley.me/post/my-thoughts-bun-rust-rewrite.html
 ---
-# Bun left Zig for Rust. Would Nox have kept it?
+# Bun left Zig for Rust. Would it have left Nox?
 
 In May, the team behind Bun, a JavaScript runtime, ported it from Zig to
 Rust: about 535,000 lines, in eleven days, with Claude writing the code.
@@ -244,9 +244,11 @@ input from strangers, ship `safe`.
 | A race with the collector's thread | nothing | nothing |
 
 Had Bun been written in Nox, it would have had most of these bugs. It
-would have met more of them in tests, and a few in the editor. For a
-program that calls into a garbage collector on every other line, with a
-script able to run at any moment, we'd have told them to use Rust.
+would have met more of them in tests, and a few in the editor. So yes,
+it might well have left Nox too, and we couldn't have called it a
+mistake. For a program that calls into a garbage collector on every
+other line, with a script able to run at any moment, Rust is what we'd
+recommend.
 
 ## Where that leaves us
 
