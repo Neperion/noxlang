@@ -3,7 +3,7 @@
   --bg: #ffffff; --fg: #1d2433; --muted: #5b6478; --line: #e3e7ef;
   --accent: #2f6fdb; --accent-soft: #e8f0fd; --code-bg: #f5f7fb;
   --kw: #a3247f; --kd: #6639ba; --ty: #0e7c86; --fn: #2557c7; --fld: #a4432b; --cst: #b25000;
-  --num: #9a6700; --str: #2f7d32; --esc: #0b7a6a; --com: #7b8496; --lbl: #6a4fc2; --op: #5d6a85; --pun: #7d8699;
+  --num: #9a6700; --str: #2f7d32; --esc: #0b7a6a; --com: #667085; --lbl: #6a4fc2; --op: #5d6a85; --pun: #687189;
   --err: #c62f3b; --warn: #a66300; --note: #2557c7; --ok: #2f7d32;
   --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -25,7 +25,7 @@ a:hover { text-decoration: underline; }
 
 header.top { display: flex; align-items: center; gap: 2rem; padding: .8rem 1.5rem; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
 header.top .logo img { display: block; height: 1.75rem; width: auto; }
-header.top nav { display: flex; gap: 1.2rem; flex-wrap: wrap; }
+header.top nav { display: flex; gap: .2rem 1.2rem; flex-wrap: wrap; }
 header.top nav a { color: var(--muted); }
 header.top nav a.here, header.top nav a:hover { color: var(--fg); text-decoration: none; }
 
@@ -45,10 +45,12 @@ main.doc h2 { font-size: 1.45rem; margin: 2.4rem 0 .8rem; padding-top: .4rem; bo
 main.doc h3 { font-size: 1.15rem; margin: 1.8rem 0 .6rem; }
 main.doc h1 a.anchor, main.doc h2 a.anchor, main.doc h3 a.anchor { color: inherit; }
 main.doc img { max-width: 100%; }
+/* a heading a link goes to stops below the top bar, which stays in place */
+:is(main.doc, .blogbox article) :is(h1, h2, h3, h4) { scroll-margin-top: 4.5rem; }
 blockquote { margin: 1rem 0; padding: .2rem 1rem; border-left: 3px solid var(--line); color: var(--muted); }
 hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
 
-code { font-family: var(--mono); font-size: .88em; background: var(--code-bg); padding: .1em .3em; border-radius: 4px; }
+code { font-family: var(--mono); font-size: .88em; background: var(--code-bg); padding: .1em .3em; border-radius: 4px; overflow-wrap: break-word; }
 pre.code { position: relative; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1.1rem; line-height: 1.45; }
 pre.code code { display: block; overflow-x: auto; background: none; padding: 0; font-size: .85rem; }
 pre.code.output { border-style: dashed; }   /* what a program prints: no label, a dashed frame */

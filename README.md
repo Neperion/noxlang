@@ -87,7 +87,7 @@ each of its tabs.
 | `gen/markdown.nox` | the Markdown the docs use, to HTML |
 | `gen/check.nox` | runs the Nox examples of `content/` and `blogs/` |
 | `gen/highlight.nox` | colours Nox code with the compiler's own lexer (`core/compiler/lexer.nox`), compiler messages and shell commands |
-| `content/` | pages that are only on the site: `index.md` (the home page), install, community, playground |
+| `content/` | pages that are only on the site: `index.md` (the home page), Why Nox, install, community, playground, the 404 page |
 | `blogs/` | the blogs: one folder each, with `blog.md`, its `theme.css` and its posts |
 | `static/` | copied as it is: the stylesheet, the icons, the share card, the brand files the pages use, the playground's scripts (`static/play/`) and `code.js`, which adds the copy, ▶ (playground) and eye (hidden lines) buttons to code blocks |
 | `gen/play-highlight.nox` | `gen/highlight.nox` as a WebAssembly module, for the playground's editor |
