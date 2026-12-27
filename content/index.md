@@ -38,12 +38,12 @@ main := proc() {
 </section>
 <section class="features">
 <div><h2>Compile time is just Nox</h2><p>Generics, reflection and type functions are ordinary procedures the compiler runs. No macro language, no template syntax.</p></div>
-<div><h2>Safety you choose and can see</h2><p>Four build modes, from fully checked to fully fast. <code>nox audit</code> lists every place the compiler can't check.</p></div>
+<div><h2>Safety you choose and can see</h2><p>Four build modes, from fully checked to fully fast. <code>nox audit</code> lists the operations the compiler can't check.</p></div>
 <div><h2>No hidden allocation</h2><p>Allocators are values you pass. Format strings print without allocating. The debug allocator catches leaks and double frees.</p></div>
 <div><h2>One kind of function</h2><p>Whether code blocks or runs on an event loop is a parameter, so the same code serves both.</p></div>
-<div><h2>C without bindings</h2><p>Import a C header and call it. Nox compiles to C, so it runs wherever a C compiler does.</p></div>
+<div><h2>C without bindings</h2><p>Import a C header and call it. Nox makes the machine code itself on the common systems, and C for every other, so it runs wherever a C compiler does.</p></div>
 <div><h2>Down to bare metal</h2><p>Cortex-M start-up in the library, no libc, and <code>nox stack</code> tells you the most stack a program can use.</p></div>
 </section>
 <section class="status">
-<p><strong>Status: 0.x.</strong> The compiler builds itself and every example in the docs is tested, but the language still changes between minor versions.</p>
+<p><strong>Status: development builds.</strong> The compiler builds itself, and the examples of the tour, the book and the blogs are tested, but the language and the library still change from one build to the next, with no promise that code keeps working.</p>
 </section>
