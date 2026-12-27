@@ -18,12 +18,17 @@
 // A program made of parts runs like one block: its ```output block follows
 // its last part. A block without `main` only has to compile.
 //
+// The lessons of the tour (gen/lessons.nox) are checked too: a solution
+// must print its output (or pass its tests), and the program a lesson
+// starts from must not, or there would be nothing to do.
+//
 //   nox run gen/check.nox -- --nox core/bin/nox --www .
 
 std := import("std.nox");
 using std.prelude;
 fs := std.fs;
 process := std.process;
+lessons := import("lessons.nox");
 Stream := std.Stream;
 
 Block := struct {
@@ -87,6 +92,9 @@ main := proc() -> Result(Error) {
             path := try a.dupe(entry.path);
             try checker mut&.file(path);
         }
+    }
+    for lesson: in try lessons.read(s, a, try f"{www#s}/lessons".allocate(a)) {
+        try checker mut&.lesson(lesson);
     }
     println(f"check: {checker.count} examples, {checker.failed} failed");
     if checker.failed > 0 { std.os.exit(1) }
@@ -189,6 +197,38 @@ Checker.file := proc(this: *mut Self, path: *[]u8) -> Result(Error) {
         try this.check(try f"{path#s}:{p*.line} ({p*.name})".allocate(a), p*.name, p*.source.text, p*.want, p*.build, false);
     }
     return .ok;
+};
+
+Checker.lesson := proc(this: *mut Self, lesson: *lessons.Lesson) -> Result(Error) {
+    this*.count += 1;
+    solution := lesson*.solution? orelse lesson*.start;
+    if (try this.wrong(solution, lesson*.output))? => how: {
+        this*.failed += 1;
+        eprintln(f"{lesson*.file}: the solution {how}");
+    }
+    if lesson*.solution != null and (try this.wrong(lesson*.start, lesson*.output)) == null {
+        this*.failed += 1;
+        eprintln(f"{lesson*.file}: the exercise is done from the start");
+    }
+    return .ok;
+};
+
+// What is wrong with a lesson's program, which should print `want`, or
+// only end well: as the page decides it (static/play/play.js).
+Checker.wrong := proc(this: *mut Self, source: *str, want: ?*str) -> Result(Error, ?*str) {
+    a := this*.a;
+    try fs.write_file(this*.s, try f"{this*.tmp#s}/main.nox".allocate(a), source);
+    command: *str = "run"& if source.contains("main := proc"&) else "test"&;
+    r := try process.run(this*.s, a, [this*.nox, command, "main.nox"&]&, .{ .cwd = this*.tmp });
+    if r.term != .{ .exited = 0 } {
+        return try f"failed ({r.term})\n{r.stdout#s}{r.stderr#s}".allocate(a);
+    }
+    if want? => w: {
+        if !r.stdout.trim_end("\n "&).eq(w.trim_end("\n "&)) {
+            return try f"should print:\n{w}but prints:\n{r.stdout#s}".allocate(a);
+        }
+    }
+    return null;
 };
 
 // Writes `source` to the scratch directory as `name`, then runs it (or

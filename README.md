@@ -79,16 +79,30 @@ line without the mark. Every block with a language gets a copy button
 (it copies what the block shows); so do the playground's program and
 each of its tabs.
 
+## The guided tour
+
+A lesson is `lessons/NN-name.md`: its text, the program it starts from
+(`<!-- start -->`), the exercise done (`<!-- solution -->`) and an
+```` ```output ```` block with what that prints, which is how the page
+tells that a reader's program is right. A lesson whose solution has no
+output is done when its tests pass. `gen/check.nox` runs both programs:
+the solution must be right, and the start must not be.
+`static/play/lessons.js` keeps a reader's programs and progress in their
+browser.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `gen/site.nox` | finds the pages, lays them out, writes the site |
 | `gen/markdown.nox` | the Markdown the docs use, to HTML |
+| `gen/library.nox` | makes `std/`, the standard library name by name, from its source: declarations and the comments above them |
+| `gen/lessons.nox` | reads the lessons of the guided tour from `lessons/` |
 | `gen/search.nox` | writes `search-index.js`, the text of every page by section, for the search (`static/search.js`) |
-| `gen/check.nox` | runs the Nox examples of `content/` and `blogs/` |
+| `gen/check.nox` | runs the Nox examples of `content/` and `blogs/`, and the exercises of `lessons/` |
 | `gen/highlight.nox` | colours Nox code with the compiler's own lexer (`core/compiler/lexer.nox`), compiler messages and shell commands |
 | `content/` | pages that are only on the site: `index.md` (the home page), Why Nox, install, libraries, Made with Nox (`made.md`), community, playground, the 404 page |
+| `lessons/` | the guided tour (`tour/` on the site): a file for each lesson, in the order of their numbers |
 | `blogs/` | the blogs: one folder each, with `blog.md`, its `theme.css` and its posts |
 | `static/` | copied as it is: the stylesheet, the icons, the share card, the brand files the pages use, the playground's scripts (`static/play/`) and `code.js`, which adds the copy, ▶ (playground) and eye (hidden lines) buttons to code blocks, `search.js`, the search of the top bar, `theme.js`, its light and dark switch, and `made/`, the pictures of the projects |
 | `gen/play-highlight.nox` | `gen/highlight.nox` as a WebAssembly module, for the playground's editor |

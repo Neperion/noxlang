@@ -196,4 +196,4 @@ apart.
 **Sources**
 
 - Jimmy Hartzell, [A Rust Gem: The Rust Map API](https://www.thecodedmessage.com/posts/rust-map-entry/), *The Coded Message*, 2022.
-- Nox: [`lib/std/hash_map.nox`](../../../lib/std/hash_map.nox) (`get_or_put`, `put`, `get`, `remove`), [standard library reference](../../reference/stdlib.md) (HashMap).
+- Nox: [`lib/std/hash_map.nox`](../../../lib/std/hash_map.nox) (`get_or_put`, `put`, `get`, `remove`), [`std.HashMap`](../../std/hash_map.md).

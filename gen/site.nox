@@ -7,6 +7,8 @@
 // folder's `index.html`), and so does every file under content/ (the
 // pages that exist only on the site: install, community, playground).
 // content/index.md is the home page, and static/ is copied as it is.
+// lessons/ holds the guided tour (gen/lessons.nox), a page for each lesson
+// under tour/, where its program is changed and run.
 // Links between docs become links between pages; links to other files of
 // the repository go to GitHub, and every page links to its own source
 // there, to report a mistake or correct it. search-index.js holds the text of every
@@ -21,6 +23,9 @@ using std.prelude;
 markdown := import("markdown.nox");
 blogs := import("blog.nox");
 search := import("search.nox");
+highlight := import("highlight.nox");
+lessons := import("lessons.nox");
+library := import("library.nox");
 fs := std.fs;
 mem := std.mem;
 Stream := std.Stream;
@@ -29,7 +34,7 @@ Page := struct {
     src: *str,          // the file it comes from
     as_doc: *str,       // where it sits among the docs: its links are relative to that
     out: *str,          // where it goes in the site
-    section: *str,      // "book", "learn", "reference", "compare", "blog"; "" at the top
+    section: *str,      // "tour", "book", "learn", "reference", "std", "compare", "blog"; "" at the top
     home: bool = false, // the home page: no sidebars
     title: *str = ""&,
     body: *str = ""&,
@@ -38,6 +43,8 @@ Page := struct {
     is_index: bool = false, // a blog's index, or the page of all blogs
     text: *str = ""&,       // the Markdown after the front matter
     meta: blogs.Meta = .{ },
+    lesson: ?usize = null,  // a page of the guided tour: which lesson
+    module: ?usize = null,  // a page of the standard library: which of its modules
 };
 
 Blog := struct {
@@ -73,6 +80,8 @@ Site := struct {
     blogs: List(Blog) = .{ },
     by_doc: HashMap(*str, usize) = .{ },
     current: usize = 0,
+    library: library.Library,
+    lessons: *[]lessons.Lesson = mem.empty(lessons.Lesson),
 };
 
 // The sidebar's order; pages not listed follow in file name order.
@@ -85,6 +94,7 @@ ORDER := [
     "reference/safety.html"&,
     "reference/internals.html"&,
     "reference/roadmap.html"&,
+    "reference/history.html"&,
     "reference/friction.html"&,
     "compare/decisions.html"&,
     "compare/zig.html"&,
@@ -92,9 +102,11 @@ ORDER := [
 ];
 
 SECTIONS := [
+    ("tour"&, "The tour"&),
     ("learn"&, "Learn"&),
     ("book"&, "The book"&),
     ("reference"&, "Reference"&),
+    ("std"&, "Standard library"&),
     ("compare"&, "Compare"&),
     ("blog"&, "Blog"&),
 ];
@@ -116,6 +128,7 @@ main := proc() -> Result(Error) {
         .repo = "https://github.com/Neperion/nox"&,
         .site_repo = "https://github.com/Neperion/noxlang"&,
         .base = home,
+        .library = library.Library.new(a, Stream.blocking()),
     };
     args := std.os.args();
     with i: usize = 1 while i + 1 < args.len {
@@ -133,6 +146,7 @@ main := proc() -> Result(Error) {
             std.os.exit(2);
         }
     }
+    try site.library mut&.read(try f"{site.core}/lib".allocate(a), site.repo);
     try site mut&.collect();
     for page: in site.pages.elems, n: in 0.. {
         site.current = n;
@@ -177,9 +191,23 @@ Site.collect := proc(this: *mut Self) -> Result(Error) {
             try this.add(.{ .src = path*, .as_doc = try f"docs/{rel}".allocate(a), .out = out, .section = section_of(out) });
         }
     }
+    this*.lessons = try lessons.read(this*.s, a, try f"{this*.www}/lessons".allocate(a));
+    for lesson: in this*.lessons, n: in 0.. {
+        try this.add(.{
+            .src = lesson*.file,
+            .as_doc = try f"docs/tour/{lesson*.name}.md".allocate(a),
+            .out = try lesson_page(a, lesson),
+            .section = "tour"&,
+            .text = lesson*.text,
+            .meta = lesson*.meta,
+            .lesson = n,
+        });
+    }
+    try this.collect_library();
     try this.collect_blogs();
     std.sort.sort_by(this*.pages.elems, proc(x: Page, y: Page) -> bool {
-        return x.out.order(y.out) == .less;
+        // (without the ending: `crypto` before its part `crypto.aes`)
+        return x.out.part(0, x.out.len - 5).order(y.out.part(0, y.out.len - 5)) == .less;
     });
     for page: in this*.pages.elems, n: in 0.. {
         try this*.by_doc mut&.put(a, page*.as_doc, n);
@@ -199,6 +227,27 @@ Site.collect := proc(this: *mut Self) -> Result(Error) {
     for blog: in this*.blogs.elems {
         std.sort.sort_by(blog*.posts.elems, proc(x: usize, y: usize) -> bool {
             return pages[x]*.meta.date.order(pages[y]*.meta.date) == .greater;
+        });
+    }
+    return .ok;
+};
+
+lesson_page := proc(a: Allocator, lesson: *lessons.Lesson) -> Result(AllocError, *str) {
+    return try f"tour/{lesson*.name}.html".allocate(a);
+};
+
+// A page for each module of the standard library (gen/library.nox).
+Site.collect_library := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    lib := this*.library&;
+    for module: in lib*.modules.elems, n: in 0.. {
+        try this.add(.{
+            .src = try f"{this*.core}/lib/{lib*.files.elems[module*.file]*.path}".allocate(a),
+            .as_doc = try f"docs/{module*.out.part(0, module*.out.len - 5)}.md".allocate(a),
+            .out = module*.out,
+            .section = "std"&,
+            .title = module*.name,
+            .module = n,
         });
     }
     return .ok;
@@ -286,7 +335,14 @@ Site.files := proc(this: *mut Self, root: *str) -> Result(Error, *[]*str) {
 Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     a := this*.a;
     if page*.src.len == 0 { return .ok }       // made by write_blog
-    if page*.blog == null {
+    if page*.module? => n: {
+        shown := try this*.library mut&.render(n, .{ .ctx = usize.from(this), .rewrite = rewrite& });
+        page*.body = shown.html;
+        page*.toc = shown.toc;
+        page*.title = shown.title;
+        return .ok;
+    }
+    if page*.blog == null and page*.lesson == null {
         // a page may start with a summary, as a post does
         page*.meta = try blogs.front_matter(a, try (*str).parse(try fs.read_file(this*.s, a, page*.src)));
         page*.text = page*.meta.body;
@@ -300,6 +356,14 @@ Site.render := proc(this: *mut Self, page: *mut Page) -> Result(Error) {
     }
     try doc mut&.render(text);
     page*.body = doc.html.text;
+    if page*.section.eq("book"&) or page*.section.eq("learn"&) or page*.section.eq("reference"&) {
+        // `std.fs.read_file` leads to its entry (elsewhere it may be Zig's);
+        // the guide to the library also names what each of its items is about
+        body: String = .{ };
+        which: library.Which = .items if page*.out.eq("reference/stdlib.html"&) else .full;
+        try this*.library mut&.named(body mut&, 0, doc.html.text, try f"{root_of(page*.out)}std/".allocate(a), which);
+        page*.body = body.text;
+    }
     page*.toc = doc.toc.elems;
     page*.title = doc.title? orelse page*.out;
     if page*.meta.title.len > 0 {
@@ -390,6 +454,7 @@ root_of := proc(out: *str) -> *str {
 
 Site.write := proc(this: *mut Self, page: *Page) -> Result(Error) {
     if page*.section.eq("blog"&) { return this.write_blog(page) }
+    if page*.section.eq("tour"&) { return this.write_tour(page) }
     a := this*.a;
     h: String = .{ };
     try this.head(h mut&, page, false);
@@ -503,7 +568,7 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
     try h.print(a, f"<header class=\"top\"><a class=\"logo\" href=\"{root}index.html\"><img class=\"on-light\" src=\"{root}brand/nox-wordmark-on-light.svg\" alt=\"Nox\" width=\"76\" height=\"28\"><img class=\"on-dark\" src=\"{root}brand/nox-wordmark-on-dark.svg\" alt=\"Nox\" width=\"76\" height=\"28\"></a><nav>");
     for item: in [
         ("why.html"&, "Why Nox"&, "why"&),
-        ("learn/tour.html"&, "Tour"&, "learn"&),
+        ("tour/index.html"&, "Tour"&, "tour"&),
         ("book/index.html"&, "Book"&, "book"&),
         ("reference/language.html"&, "Reference"&, "reference"&),
         ("compare/zig.html"&, "Compare"&, "compare"&),
@@ -513,7 +578,7 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
         ("play.html"&, "Playground"&, "play"&),
         ("install.html"&, "Install"&, "install"&),
     ] {
-        here := page*.section.eq(item.2) or page*.out.starts_with(item.2) and page*.section.len == 0;
+        here := page*.section.eq(item.2) or page*.section.eq("std"&) and item.2.eq("reference"&) or page*.section.eq("learn"&) and item.2.eq("tour"&) or page*.out.starts_with(item.2) and page*.section.len == 0;
         mark: *str = " class=\"here\""& if here else ""&;
         try h.print(a, f"<a href=\"{root}{item.0}\"{mark}>{item.1}</a>");
     }
@@ -621,6 +686,68 @@ Site.finish := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(Erro
     path := try f"{this*.out}/{page*.out}".allocate(a);
     try make_dirs(this*.s, a, path);
     try fs.write_file(this*.s, path, h*.text);
+    return .ok;
+};
+
+// ------------------------------------------------------------------ the tour
+
+// A lesson: its text on one side, and on the other the program to change,
+// with what it prints (static/play/play.js); or the page that lists them.
+Site.write_tour := proc(this: *mut Self, page: *Page) -> Result(Error) {
+    a := this*.a;
+    h: String = .{ };
+    try this.head(h mut&, page, false);
+    if page*.lesson == null {
+        try h mut&.append(a, "<main class=\"doc tour\">\n"&);
+        try h mut&.append(a, page*.body);
+        try this.lesson_list(h mut&, null);
+        try h mut&.append(a, "</main>\n<script src=\"../play/lessons.js\"></script>\n"&);
+        return this.finish(h mut&, page);
+    }
+    n := page*.lesson?;
+    lesson := this*.lessons[n];
+    count := this*.lessons.len;
+    try h mut&.print(a, f"<main class=\"lesson\" data-lesson=\"{lesson*.name}\">\n<div class=\"lesson-text\">\n<details class=\"lessons\"><summary>Lesson {n + 1} of {count}</summary>\n");
+    try this.lesson_list(h mut&, n);
+    try h mut&.print(a, f"</details>\n<h1>{try blogs.xml_escape(a, page*.title)}</h1>\n{page*.body}");
+    if lesson*.solution != null {
+        if lesson*.output? => output: {
+            try h mut&.print(a, f"<p class=\"should\">It should print:</p>\n<pre class=\"code output\"><code id=\"lesson-output\">{try blogs.xml_escape(a, output)}</code></pre>\n");
+        }
+    }
+    try h mut&.append(a, "<nav class=\"prev-next\" aria-label=\"Previous and next lesson\">"&);
+    if n > 0 {
+        try h mut&.print(a, f"<a class=\"prev\" href=\"../{try lesson_page(a, this*.lessons[n - 1])}\">← {this*.lessons[n - 1]*.meta.title}</a>");
+    }
+    if n + 1 < count {
+        try h mut&.print(a, f"<a class=\"next\" href=\"../{try lesson_page(a, this*.lessons[n + 1])}\">{this*.lessons[n + 1]*.meta.title} →</a>");
+    }
+    try h mut&.append(a, "</nav>\n</div>\n<div class=\"lesson-work\">\n<div class=\"play-bar\">\n<button id=\"play-run\" type=\"button\" title=\"Compile and run (Ctrl+Enter)\">Run</button>\n<button id=\"play-format\" type=\"button\">Format</button>\n<button id=\"lesson-reset\" type=\"button\" title=\"Back to the program the lesson starts with\">Reset</button>\n"&);
+    if lesson*.solution? => solution: {
+        try h mut&.print(a, f"<button id=\"lesson-show\" type=\"button\">Solution</button>\n<textarea id=\"lesson-solution\" hidden>{try blogs.xml_escape(a, solution)}</textarea>\n");
+    }
+    colours: String = .{ };
+    try highlight.nox_code(a, colours mut&, lesson*.start);
+    try h mut&.print(a, f"<img id=\"play-otus\" src=\"../brand/otus-reading.svg\" alt=\"\" title=\"Otus is reading\" width=\"56\" height=\"56\">\n</div>\n<div class=\"play-edit\" id=\"play-edit\"><pre id=\"play-hl\" aria-hidden=\"true\">{colours.text}</pre><textarea id=\"play-src\" spellcheck=\"false\" autocapitalize=\"off\" autocomplete=\"off\" aria-label=\"Nox source\">{try blogs.xml_escape(a, lesson*.start)}</textarea></div>\n");
+    try h mut&.append(a, "<p id=\"lesson-said\" role=\"status\" hidden></p>\n<div class=\"play-out\">\n<div id=\"play-tabs\" role=\"tablist\"><button type=\"button\" role=\"tab\" data-tab=\"run\" aria-selected=\"true\">Output</button><button type=\"button\" role=\"tab\" data-tab=\"check\" aria-selected=\"false\">Problems</button><span id=\"play-status\" role=\"status\">Loading the compiler…</span></div>\n<div class=\"play-shown\" id=\"play-shown\">\n<pre id=\"play-result\" class=\"play-view\"><span class=\"dm\">Run the program to see what it prints.</span></pre>\n<pre id=\"play-view\" class=\"play-view\" hidden></pre>\n</div>\n</div>\n</div>\n</main>\n<script src=\"../code.js\" defer></script>\n<script src=\"../play/lessons.js\"></script>\n<script src=\"../play/play.js\" defer></script>\n"&);
+    return this.finish(h mut&, page);
+};
+
+// Every lesson with a link, for the page of the tour (with what each is
+// about) or folded over lesson `here`. static/play/lessons.js ticks off
+// those that are done.
+Site.lesson_list := proc(this: *mut Self, h: *mut String, here: ?usize) -> Result(Error) {
+    a := this*.a;
+    try h.append(a, "<ol class=\"lesson-list\">\n"&);
+    for lesson: in this*.lessons, n: in 0.. {
+        mark: *str = " class=\"here\""& if here == n else ""&;
+        try h.print(a, f"<li data-lesson=\"{lesson*.name}\"><a href=\"../{try lesson_page(a, lesson)}\"{mark}>{try blogs.xml_escape(a, lesson*.meta.title)}</a>");
+        if here == null {
+            try h.print(a, f"<span>{try this.inline_html(lesson*.meta.summary)}</span>");
+        }
+        try h.append(a, "</li>\n"&);
+    }
+    try h.append(a, "</ol>\n"&);
     return .ok;
 };
 
@@ -831,18 +958,36 @@ Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(All
     a := this*.a;
     root := root_of(page*.out);
     try h.print(a, f"<nav class=\"side\" aria-label=\"Pages\"><details open><summary class=\"section\">{section_name(page*.section)}</summary><ul>\n");
+    if page*.section.eq("learn"&) {
+        try h.print(a, f"<li><a href=\"{root}tour/index.html\">Guided tour, in the browser</a></li>\n");
+    }
     for p: in try this.pages_of(page*.section) {
         mark: *str = " class=\"here\""& if p**.out.eq(page*.out) else ""&;
-        try h.print(a, f"<li><a href=\"{root}{p**.out}\"{mark}>{p**.title}</a></li>\n");
+        // a module's own parts show beside them and it
+        if p**.module != null and page*.module != null and !beside(p**.title, page*.title) { continue }
+        title := p**.title.part("std."&.len, p**.title.len) if p**.title.starts_with("std."&) else p**.title;
+        try h.print(a, f"<li><a href=\"{root}{p**.out}\"{mark}>{title}</a></li>\n");
+        // the library's own pages go with the guide to it
+        if p**.out.eq("reference/stdlib.html"&) {
+            try h.print(a, f"<li><a href=\"{root}std/index.html\">Library, name by name</a></li>\n");
+        }
     }
     try h.append(a, "</ul></details></nav>\n"&);
     try h.append(a, FOLD&);
     return .ok;
 };
 
+// Whether the list beside the page of module `here` has `name`: the
+// library's modules, and the parts of the one it is or is in.
+beside := proc(name: *str, here: *str) -> bool {
+    if !name.starts_with("builtin."&) and (!name.starts_with("std."&) or name.count("."&) < 2) { return true }
+    parent := name.part(0, name.last_index_of_scalar('.')? orelse 0);
+    return here.eq(parent) or here.starts_with(parent) and here[parent.len]* == '.';
+};
+
 // Folds the list on a phone (the width style.css puts it above the page
-// at), and keeps it open beside the page.
-FOLD := "<script>(() => { const list = document.querySelector('nav.side details'), phone = matchMedia('(max-width: 760px)'); const fold = () => { list.open = !phone.matches; list.firstElementChild.tabIndex = phone.matches ? 0 : -1; }; fold(); phone.addEventListener('change', fold); })()</script>\n";
+// at), and keeps it open beside the page, a long one turned to the page in it.
+FOLD := "<script>(() => { const list = document.querySelector('nav.side details'), phone = matchMedia('(max-width: 760px)'); const fold = () => { list.open = !phone.matches; list.firstElementChild.tabIndex = phone.matches ? 0 : -1; }; fold(); phone.addEventListener('change', fold); const side = list.parentElement, here = list.querySelector('.here'); if (here && here.offsetTop > side.clientHeight - 40) side.scrollTop = here.offsetTop - side.clientHeight / 2; })()</script>\n";
 
 // Links to the section's pages before and after, in the order of the list
 // beside them. The index is that list again, so it is no page to go on
@@ -850,7 +995,7 @@ FOLD := "<script>(() => { const list = document.querySelector('nav.side details'
 Site.prev_next := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
     a := this*.a;
     root := root_of(page*.out);
-    if page*.out.ends_with("index.html"&) { return .ok }
+    if page*.out.ends_with("index.html"&) or page*.module != null { return .ok }
     pages := try this.pages_of(page*.section);
     try h.append(a, "<nav class=\"prev-next\" aria-label=\"Previous and next page\">"&);
     for p: in pages, n: in 0.. {

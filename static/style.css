@@ -78,6 +78,25 @@ pre.code.output { border-style: dashed; }   /* what a program prints: no label, 
 .dc { color: var(--err); } .dm { color: var(--muted); } .loc { color: var(--muted); text-decoration: underline dotted; }
 .dq { font-weight: normal; }
 
+/* the library, name by name (gen/library.nox) */
+main.doc h1 > code { background: none; border: 0; padding: 0; font-size: .92em; }
+p.from { margin-top: -.6rem; font-size: .85rem; }
+p.from a, a.source { color: var(--muted); }
+ul.index { list-style: none; padding: .8rem 1rem; margin: 1.6rem 0; border: 1px solid var(--line); border-radius: 8px; font-size: .92rem; line-height: 1.75; }
+ul.index li { margin: 0; padding-left: 1.6rem; text-indent: -1.6rem; }
+ul.index code { background: none; border: 0; padding: 0; text-indent: 0; }
+ul.index a + a { margin-left: .35rem; }
+ul.index a.of { color: var(--muted); }
+nav.toc code { background: none; padding: 0; }
+a.source { float: right; margin-top: .35em; font-size: .8rem; font-weight: 400; }
+h3 a.source { margin-top: .15em; }
+main.doc h2 > code, main.doc h3 > code { background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+pre.sig { margin: .7rem 0; padding: .6rem .9rem; }
+pre.sig a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; }
+table.names { width: 100%; }
+table.names td { vertical-align: top; }
+table.names td p { margin: 0; }
+table.names td:first-child { white-space: nowrap; }
 div.table { overflow-x: auto; margin: 1rem 0; }
 table { border-collapse: collapse; font-size: .92rem; }
 th, td { border: 1px solid var(--line); padding: .4rem .7rem; text-align: left; vertical-align: top; }
@@ -173,6 +192,10 @@ main.projects h2 { scroll-margin-top: 5.5rem; }
   .hero h1 img { height: 4rem; }
   .hero .otus { width: 7.5rem; align-self: flex-start; }
   .page.side, .page.side.with-toc { grid-template-columns: minmax(0, 1fr); }
+  table.names :is(tr, td) { display: block; }
+  table.names td { border-width: 0 1px; padding-top: 0; }
+  table.names td:first-child { padding: .5rem .7rem .1rem; border-top-width: 1px; }
+  table.names tr:last-child td:last-child { border-bottom-width: 1px; }
   nav.side { position: static; max-height: none; font-size: 1rem; }
   nav.side details { border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); }
   nav.side summary { display: flex; justify-content: space-between; align-items: center; padding: .55rem .9rem; pointer-events: auto; cursor: pointer; }
@@ -304,12 +327,62 @@ kbd { font-family: var(--mono); font-size: .8em; border: 1px solid var(--line); 
   .play-edit { height: 55vh; }
   .play-view { min-height: 40vh; }
 }
+/* the guided tour (tour/): its page, and a lesson with its program beside it */
+main.tour { max-width: 46rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+.tour-top { display: flex; gap: 1.6rem; align-items: center; }
+.tour-top img { flex: none; }
+.tour-top p { margin: 0 0 .7rem; }
+.lesson-list { margin: 1.6rem 0 0; padding: 0; list-style: none; counter-reset: lesson; }
+.lesson-list li { counter-increment: lesson; position: relative; padding: .5rem 0 .5rem 2.6rem; border-top: 1px solid var(--line); }
+.lesson-list li::before { content: counter(lesson); position: absolute; left: 0; width: 1.7rem; text-align: center; font-size: .9rem; line-height: 1.7rem; color: var(--muted); background: var(--code-bg); border-radius: 50%; }
+.lesson-list li.done::before { content: "✓"; color: var(--bg); background: var(--ok); }
+.lesson-list a { font-weight: 600; }
+.lesson-list span { display: block; color: var(--muted); font-size: .92rem; line-height: 1.45; }
+main.lesson { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.2rem; max-width: 1400px; margin: 0 auto; padding: 1.2rem 1.5rem 2rem; }
+.lesson-text h1 { font-size: 1.8rem; line-height: 1.2; margin: .9rem 0 1rem; }
+.lesson-text .should { margin-bottom: .4rem; }
+.lesson-text nav.prev-next { margin-top: 1.6rem; }
+.prev-next .next.ready { padding: .3rem .8rem; margin: -.3rem 0; border-radius: 6px; color: var(--bg); background: var(--accent); font-weight: 600; }
+details.lessons { font-size: .92rem; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); }
+details.lessons summary { padding: .4rem .9rem; color: var(--muted); cursor: pointer; }
+details.lessons .lesson-list { margin: 0; padding: 0 .9rem .6rem; columns: 2; }
+details.lessons .lesson-list li { padding: .2rem 0 .2rem 2.1rem; border: 0; break-inside: avoid; }
+details.lessons .lesson-list li::before { width: 1.5rem; line-height: 1.5rem; font-size: .8rem; background: var(--bg); }
+details.lessons .lesson-list li.done::before { background: var(--ok); }
+details.lessons a { font-weight: 400; color: var(--muted); }
+details.lessons a.here { color: var(--fg); font-weight: 600; }
+.lesson-work { position: sticky; top: 4.6rem; align-self: start; display: flex; flex-direction: column; height: calc(100vh - 6rem); min-height: 28rem; }
+.lesson-work #play-status { margin-left: auto; align-self: center; }
+.lesson-work .play-edit { flex: 3; min-height: 0; }
+.lesson-work .play-out { flex: 2; margin-top: .8rem; }
+#lesson-said { margin: .8rem 0 0; padding: .5rem .9rem; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--line); }
+#lesson-said.right { border-color: var(--ok); }
+#lesson-said[hidden] { display: none; }
+#lesson-said a { font-weight: 600; margin-left: .4rem; }
+@media (max-width: 900px) {
+  main.lesson { display: flex; flex-direction: column; gap: 0; padding: 1.2rem 1rem 2rem; }
+  .lesson-text { display: contents; }
+  .lesson-text > p { margin-top: 0; }
+  .lesson-text nav.prev-next { order: 1; }
+  .lesson-work .play-bar { margin-top: 1rem; }
+  .lesson-work { position: static; height: auto; min-height: 0; }
+  .lesson-work .play-edit { flex: none; height: 26rem; }
+  .lesson-work .play-view { min-height: 8rem; }
+}
+@media (max-width: 600px) {
+  .lesson-work .play-bar { gap: .35rem; }
+  .lesson-work .play-bar button { padding-inline: .5rem; }
+  .lesson-work #play-otus { width: 44px; height: 44px; margin-block: -4px; }
+  .tour-top { flex-direction: column; align-items: flex-start; gap: .8rem; }
+  .tour-top img { width: 6.5rem; height: auto; }
+  details.lessons .lesson-list { columns: 1; }
+}
 /* the buttons of code blocks (static/code.js): copy, playground, hidden
    lines; shown when the pointer is over the block, always on touch screens */
 .code-buttons { position: absolute; top: .4rem; right: .5rem; display: flex; gap: .35rem; opacity: 0; visibility: hidden; transition: opacity .12s, visibility .12s; }
 pre.code:hover > .code-buttons, pre.code:focus-within > .code-buttons,
-.play-edit:hover > .code-buttons, .play-shown:hover > .code-buttons, .play-panes .code-buttons:focus-within { opacity: 1; visibility: visible; }
-.play-panes .code-buttons { right: 1.2rem; }   /* (beside the scroll bar) */
+.play-edit:hover > .code-buttons, .play-shown:hover > .code-buttons, :is(.play-panes, .lesson-work) .code-buttons:focus-within { opacity: 1; visibility: visible; }
+:is(.play-panes, .lesson-work) .code-buttons { right: 1.2rem; }   /* (beside the scroll bar) */
 @media (hover: none) { .code-buttons { opacity: 1; visibility: visible; } }
 .code-buttons > * { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.6rem; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); cursor: pointer; text-decoration: none; }
 .code-buttons > *:hover, .code-buttons > *:focus-visible { color: var(--accent); border-color: var(--accent); text-decoration: none; }

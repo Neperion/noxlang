@@ -261,5 +261,5 @@ interrupts and prints the result takes
 - **Not a big ecosystem.** The standard library is young. Every C
   library is available through its header, which helps.
 
-If that trade sounds right, take the [tour](learn/tour.md), or try it in
+If that trade sounds right, take the [tour](tour/index.md), or try it in
 the [playground](play.md) without installing anything.
