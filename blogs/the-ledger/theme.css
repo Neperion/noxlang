@@ -4,9 +4,7 @@
   --b-head: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --b-red: #b3261e;
 }
-@media (prefers-color-scheme: dark) {
-  .theme-the-ledger { --b-bg: #141a15; --b-fg: #dfe8dc; --b-muted: #98a796; --b-accent: #6fcf97; --b-line: #2c382d; --b-code-bg: #1a221b; --b-red: #ff8a80; }
-}
+.dark .theme-the-ledger { --b-bg: #141a15; --b-fg: #dfe8dc; --b-muted: #98a796; --b-accent: #6fcf97; --b-line: #2c382d; --b-code-bg: #1a221b; --b-red: #ff8a80; }
 .theme-the-ledger .masthead { border-bottom: 3px double var(--b-accent); }
 .theme-the-ledger .masthead .blogname a { color: var(--b-accent); }
 .theme-the-ledger .masthead .blogname::after { content: "Dr. | Cr."; float: right; font-size: .9rem; font-family: var(--b-head); color: var(--b-muted); letter-spacing: .1em; margin-top: 1rem; }

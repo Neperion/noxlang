@@ -4,9 +4,7 @@
   --b-code-bg: #f6f5ec; --b-font: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", Georgia, serif;
   --b-head: Palatino, "Palatino Linotype", "Book Antiqua", "URW Palladio L", Georgia, serif;
 }
-@media (prefers-color-scheme: dark) {
-  .theme-design-notes { --b-bg: #151513; --b-fg: #e6e3d8; --b-muted: #a29e8f; --b-accent: #e0a173; --b-line: #33322c; --b-code-bg: #1d1d1a; }
-}
+.dark .theme-design-notes { --b-bg: #151513; --b-fg: #e6e3d8; --b-muted: #a29e8f; --b-accent: #e0a173; --b-line: #33322c; --b-code-bg: #1d1d1a; }
 .theme-design-notes { font-size: 1.06rem; }
 .theme-design-notes .masthead { border-bottom: 0; }
 .theme-design-notes .masthead .blogname { font-weight: 400; font-style: italic; font-size: 2.8rem; }
