@@ -1,6 +1,6 @@
 ---
 date: 2026-12-27
-summary: Four small programs and the compiler itself, built with every run-time check and without. The checks cost between nothing and a fifth of the run time, most of them a few percent, and more than half again in size.
+summary: Four small programs and the compiler itself, built with every run-time check and without. The checks cost between nothing and a fifth of the run time, and make the programs more than half as big again.
 ---
 # What a `safe` build costs
 

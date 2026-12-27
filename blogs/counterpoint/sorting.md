@@ -240,8 +240,8 @@ error messages that are, let's say, an acquired taste. Nox's version is
 built from the same predicates you wrote. If you can write a procedure,
 you can write a trait, and you can read why one failed. Hartzell's other
 complaint about C++ is that it's too big and that what you learn about one
-kind of polymorphism doesn't transfer to the other. In Nox there aren't
-two kinds to learn: compile-time polymorphism is "procedures that run
+kind of polymorphism doesn't transfer to the other. In Nox neither kind has
+rules of its own to learn: compile-time polymorphism is "procedures that run
 at compile time", and run-time polymorphism is "a struct of procedure
 pointers" (which is exactly how `std.mem.Allocator` and `std.io.Writer`
 work).

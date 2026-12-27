@@ -40,7 +40,8 @@ can't.
 | `impl Drop` | `defer x.drop();` |
 | `mod`, `use` | `import("file.nox")`, `using` |
 | `#[test]` | a `test_` procedure, run by `nox test` |
-| `unsafe { }` | `builtin.set_runtime_safety(false);` in a block |
+| `unsafe { }` | no such mark: `nox audit` lists the places the compiler can't check |
+| `xs.get_unchecked(i)` | `xs[i]` after `builtin.set_runtime_safety(false);` |
 
 ## Side by side
 

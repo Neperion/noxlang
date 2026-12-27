@@ -1,6 +1,6 @@
 ---
 date: 2026-12-12
-summary: Every name is introduced with `name:`, and every arrow points from a value to where it goes.
+summary: Every name is introduced with `name:`, and `=>` points from a value to where it goes.
 was: docs/blog/own/one-colon.md
 ---
 # One colon, and an arrow that points the right way

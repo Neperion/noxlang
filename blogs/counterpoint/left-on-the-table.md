@@ -1,6 +1,6 @@
 ---
 date: 2026-12-13
-summary: A stack bound, errors that carry their data, methods on types you didn't write, defaults that know the caller, and a warning before an event loop stalls: what neither Rust nor Zig has.
+summary: A stack bound, errors that carry their data and convert themselves, someone else's type in someone else's generic, defaults that know the caller, and a warning before an event loop stalls: what neither Rust nor Zig has.
 reply: Zig And Rust | Alex Kladov | 2023 | https://matklad.github.io/2023/03/26/zig-and-rust.html
 ---
 # What Rust and Zig both left on the table
@@ -147,8 +147,9 @@ the return trace it took from Zig.
 
 ## Methods for types you didn't write
 
-A generic in Rust asks for a trait, and a type meets the trait through
-an `impl`. The orphan rule then forbids the case that comes up most:
+A generic in Rust asks for a trait, and a type meets the trait through an
+`impl`. A trait of your own can go on any type, which is how Rust code adds
+a method to one it didn't write. The orphan rule forbids the other case:
 someone else's trait for someone else's type.
 
 ```text

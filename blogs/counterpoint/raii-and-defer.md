@@ -5,7 +5,7 @@ reply: RAII: Compile-Time Memory Management in C++ and Rust | Jimmy Hartzell | 2
 reply: C++ Move Semantics Considered Harmful (Rust is better) | Jimmy Hartzell | 2021 | https://www.thecodedmessage.com/posts/cpp-move/
 was: docs/blog/memory/raii-and-defer.md
 ---
-# No destructors, no moves, and a debug allocator that's always watching
+# No destructors, no moves, and a debug allocator that watches your tests
 
 This is the post where Nox looks worst next to Rust, so let's get it over
 with.

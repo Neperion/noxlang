@@ -102,15 +102,14 @@ library's own `process.run`.
 ## No OS, small memory
 
 Nox now targets chips with no operating system and no C library. On a
-Cortex-M, the start-up code, the vector table and the linker script all
-come from the program: interrupt handlers are named in the program's
-options and checked while compiling, a chip's registers are typed
-structs written from its SVD file, and a stack overflow runs off the
-start of RAM and faults instead of corrupting the statics. Formatting
-and parsing numbers, floats included, are plain Nox, so printing needs
-no `snprintf`. The tests run on QEMU. The
-[Bare metal](../bare-metal/five-hundred-ticks.md) blog follows one
-program to the hardware.
+Cortex-M, the start-up code, the vector table and the linker script all come
+from the program: interrupt handlers are named in the program's options and
+checked while compiling, a chip's registers are typed structs written from
+its SVD file, and a stack overflow runs off the start of RAM and faults
+instead of corrupting the statics. Formatting and parsing numbers, floats
+included, are plain Nox, so printing needs no `snprintf`. The tests run on
+QEMU. The [Bare metal](../bare-metal/five-hundred-ticks.md) blog follows one
+such program from its first line to its output.
 
 ## WebAssembly and GPUs
 

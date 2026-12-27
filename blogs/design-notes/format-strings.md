@@ -11,12 +11,12 @@ an allocation, which means an allocator, which means someone frees it.
 C avoids that with `printf`'s varargs, and pays with no type checking.
 C++20's `std::format` returns a `std::string`. Rust's `format!` allocates
 a `String`, while `println!` and `write!` don't, through `format_args!`,
-a macro whose result can't be stored or returned.
+a macro that borrows the values and formats them later.
 
-Nox's f-strings work like Rust's `format_args!`, without the macro and
-without the restrictions that make it awkward. This post is about how.
+Nox's f-strings work like Rust's `format_args!`, as a part of the
+language instead of a macro. This post is about how.
 
-## Three kinds of f-string
+## Two kinds of f-string
 
 **All values known at compile time**: the compiler formats it, and the
 result is an ordinary string, like a literal (a `str` in a constant, a
@@ -44,7 +44,7 @@ frame, and a pointer to a *formatting procedure* the compiler generated
 for this particular f-string. The procedure knows the text pieces, the
 types and the format specifiers; the values are just bytes.
 
-**Passed to whatever writes it**: `println(f)`, `w.print(f)`,
+A `Format` is passed to whatever writes it: `println(f)`, `w.print(f)`,
 `s.print(a, f)`, `f.write_to(buf)`, `f.allocate(a)`, `f.len()`. The
 receiver calls the formatting procedure, which writes the text straight
 into the receiver's buffer: stdout's buffer, a file writer's buffer, the
@@ -104,10 +104,11 @@ note: pass it straight to what writes it out: `println(f"...")`, `w.print(f"..."
 ```
 
 A *parameter* can hold one, which is what lets `warn` above take a
-message and pass it on. That's the same discipline as Rust's
-`format_args!`, but enforced by an ordinary type rule instead of macro
-hygiene, so a `Format` can be passed through any number of ordinary
-procedures, and the error message says what to do.
+message and pass it on. In Rust the borrow checker watches over
+`format_args!`, and since Rust 1.89 it even allows keeping one in a
+variable while the values live. Nox has no borrow checker, so its rule is
+blunter: down is fine, through any number of procedures, and everything
+else is an error that says what to do.
 
 When you do need to keep the text, say so and say where:
 `f.allocate(a)` for new memory, `f.write_to(buf)` for a buffer of yours,

@@ -5,11 +5,11 @@ was: docs/blog/own/undefined.md
 ---
 # Use after free, caught by "used before assigned"
 
-Every compiler for a language with variables already does one piece of
-dataflow analysis: "is this variable assigned on every path before it's
-read?" Nox reuses that check to catch a large class of use-after-free
-bugs, with no borrow checker, no destructors and no annotations. The
-trick is one keyword, `undefined`, and one convention.
+The compilers of Java, C#, Swift and Rust all do the same piece of dataflow
+analysis: "is this variable assigned on every path before it's read?" Nox
+has that check too, and reuses it to catch a large class of use-after-free
+bugs, with no borrow checker, no destructors and no annotations. The trick
+is one keyword, `undefined`, and one convention.
 
 ## `undefined` is a state
 
@@ -65,7 +65,7 @@ error: 'names' is used after it was made undefined
 ```
 
 That's a use-after-free, reported at compile time, by the
-"used before assigned" check every compiler has. Assigning the variable
+"used before assigned" check. Assigning the variable
 again (`names = .{ };`) makes it usable, exactly as you'd expect.
 
 A plain read isn't the only way to use a freed list. After
@@ -168,16 +168,16 @@ a real achievement, and it costs a lot of language. C solves nothing.
 Nox's position, the same as for lifetimes ([book, chapter 9](../../book/09-memory.md)),
 is: report what can be known for sure, cheaply, and make the rest loud at
 run time. `undefined` is the cleanest example of that position: the rule
-to learn is the one every compiler already has, and all the rest is the
-compiler looking further for places that break it.
+to learn is an old and simple one, and all the rest is the compiler
+looking further for places that break it.
 
 ## Where it falls short
 
 - It's a convention. A `drop` that forgets `this* = undefined;` loses the
   protection silently. A lint ("a method named `drop` that doesn't
   undefine its receiver") would close that.
-- The "not in a branch" rule is strict: a `drop` that undefines `this`
-  only on one path doesn't count, because then the caller's variable
+- The line has to run on every path: a `drop` that undefines `this`
+  only in one branch doesn't count, because then the caller's variable
   would be undefined only sometimes.
 - It follows a copied pointer, not a copied struct: `q := names;
   names mut&.drop(a); q.elems` compiles. `q.elems.len` still looks right

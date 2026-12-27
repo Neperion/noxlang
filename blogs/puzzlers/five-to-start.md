@@ -1,6 +1,6 @@
 ---
 date: 2026-12-13
-summary: Where a variable's type comes from, a sum that C gets right, a comparison that won't compile, a loop of defers, and an expression that prints its own order.
+summary: Where a variable's type comes from, a sum that doesn't fit, a comparison that won't compile, a loop of defers, and an expression that prints its own order.
 ---
 # Five to start with
 
@@ -52,7 +52,7 @@ would print `400`. To keep it that way, say so: `x: i32 = 200`, and
 
 </details>
 
-## 2. The sum C gets right
+## 2. A sum that doesn't fit
 
 <!-- fails -->
 ```nox

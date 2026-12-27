@@ -246,9 +246,9 @@ interrupts and prints the result takes
 
 ## What Nox is not
 
-- **Not finished.** Nox is 0.x: the compiler builds itself and every
-  example on this site is tested, but the language still changes between
-  minor versions.
+- **Not finished.** The compiler builds itself, and the examples of the
+  tour, the book and the blogs are tested, but the language and the
+  library still change, with no promise that today's code keeps working.
 - **Not memory-safe by proof.** If your problem needs the borrow
   checker's guarantee, Rust is the right choice, and nothing on this page
   changes that.

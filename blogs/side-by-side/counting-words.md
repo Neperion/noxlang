@@ -1,6 +1,6 @@
 ---
 date: 2026-12-27
-summary: The word-frequency program from a well-known comparison, written the simple way in C, Go, Rust, Zig and Nox, and measured: lines, build time, size, run time and memory. Nox builds the fastest, runs a third behind C, and loses on memory.
+summary: The word-frequency program from a well-known comparison, written the simple way in C, Go, Rust, Zig and Nox, and measured: lines, build time, size, run time and memory. Nox builds the fastest, runs a third behind C, and uses twice its memory.
 ---
 # Counting words in five languages
 
@@ -323,9 +323,9 @@ How to read the columns:
   so theirs doesn't count it; Nox, Go and Zig are static and use none.
   Zig's unstripped binary is 4.2 MB, mostly debug information it keeps
   by default.
-- **Checks**: C and Nox's `fast` build check nothing. Rust's release
-  build checks bounds but not overflow, Go checks bounds always, Zig's
-  `ReleaseSafe` and Nox's `safe` check both.
+- **Checks**: C, Zig's `ReleaseFast` and Nox's `fast` build check nothing.
+  Rust's release build checks bounds but not overflow, Go checks bounds
+  always, Zig's `ReleaseSafe` and Nox's `safe` check both.
 
 ## Where Nox stands
 

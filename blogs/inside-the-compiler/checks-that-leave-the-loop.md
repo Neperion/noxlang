@@ -9,7 +9,7 @@ message and a line. It also promises to be a build you'd ship. Loops
 over arrays are where the two pull against each other, and this post is
 about the pass of Nox's optimizer that lets them both win.
 
-## Three checks for one line
+## Six checks for one line
 
 Here is a blur in one dimension: each item becomes the mean of itself
 and its neighbours.
@@ -67,7 +67,7 @@ b4: (loop)
 ```
 
 The loop on the right is the one you wrote, checks and all. It is not a
-slower way to the same result. It runs only when some turn is going to
+slower way to the same result. It runs only when some turn could
 fail, and it has to do everything the program did before that turn, and
 then stop at the right one with the right message:
 
@@ -175,8 +175,8 @@ its own. The old ones only make the loops that the old passes liked.
   inner loop of a sieve.
 - Checks behind an `if` inside the loop stay.
 
-For a loop like that, the old advice stands. Walk slices with
-`for x: in xs`, which has nothing to check in the first place.
+Where a loop can be written that way, the old advice stands. Walk slices
+with `for x: in xs`, which has nothing to check in the first place.
 
 ---
 

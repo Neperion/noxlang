@@ -44,7 +44,7 @@ main := proc() {
 <div><h2><a href="reference/safety.html">Safety you choose and can see</a></h2><p>Four build modes, from fully checked to fully fast. <code>nox audit</code> lists the operations the compiler can't check.</p></div>
 <div><h2><a href="book/09-memory.html">No hidden allocation</a></h2><p>Allocators are values you pass. Format strings print without allocating. The debug allocator catches leaks and double frees.</p></div>
 <div><h2><a href="book/16-concurrency.html">One kind of function</a></h2><p>Whether code blocks or runs on an event loop is a parameter, so the same code serves both.</p></div>
-<div><h2><a href="book/17-c-and-the-machine.html">C without bindings</a></h2><p>Import a C header and call it. Nox makes the machine code itself on the common systems, and C for every other, so it runs wherever a C compiler does.</p></div>
+<div><h2><a href="book/17-c-and-the-machine.html">C without bindings</a></h2><p>Import a C header and call it. Nox makes the machine code itself on the common systems, and C for every other, so your program can run wherever C does.</p></div>
 <div><h2><a href="blog/bare-metal/five-hundred-ticks.html">Down to bare metal</a></h2><p>Cortex-M start-up in the library, no libc, and <code>nox stack</code> tells you the most stack a program can use.</p></div>
 </section>
 <section class="explains">

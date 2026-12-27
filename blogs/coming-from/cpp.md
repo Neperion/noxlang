@@ -192,10 +192,10 @@ same size, and you get to the pointer with `p? => q: { }` or
 every pointer is a value you can assign.
 
 **Undefined behaviour is opt-in.** Overflow, an index out of bounds,
-division by zero or a null `?*T` unwrapped stop a `debug` or `safe`
-build with a message and the line. Only `fast` and `small` builds
-compile them as C would, and `nox audit` lists the places in a program
-where the compiler can't check at all.
+division by zero or a null `?*T` unwrapped stop a `debug` or `safe` build
+with a message and the line. In `fast` and `small` builds all of them are
+undefined behaviour, unsigned overflow included, and `nox audit` lists the
+places in a program where the compiler can't check at all.
 
 ## What you'll miss
 

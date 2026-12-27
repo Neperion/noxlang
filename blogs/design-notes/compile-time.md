@@ -1,6 +1,6 @@
 ---
 date: 2026-12-12
-summary: Templates, macros, constexpr and build scripts, replaced by one thing: the compiler runs Nox.
+summary: Most of what templates, macros, constexpr and code generators do, done by one thing: the compiler runs Nox.
 was: docs/blog/own/compile-time.md
 ---
 # The compiler runs your code, so the language can be small
