@@ -88,9 +88,9 @@ each of its tabs.
 | `gen/search.nox` | writes `search-index.js`, the text of every page by section, for the search (`static/search.js`) |
 | `gen/check.nox` | runs the Nox examples of `content/` and `blogs/` |
 | `gen/highlight.nox` | colours Nox code with the compiler's own lexer (`core/compiler/lexer.nox`), compiler messages and shell commands |
-| `content/` | pages that are only on the site: `index.md` (the home page), Why Nox, install, community, playground, the 404 page |
+| `content/` | pages that are only on the site: `index.md` (the home page), Why Nox, install, libraries, Made with Nox (`made.md`), community, playground, the 404 page |
 | `blogs/` | the blogs: one folder each, with `blog.md`, its `theme.css` and its posts |
-| `static/` | copied as it is: the stylesheet, the icons, the share card, the brand files the pages use, the playground's scripts (`static/play/`) and `code.js`, which adds the copy, ▶ (playground) and eye (hidden lines) buttons to code blocks, and `search.js`, the search of the top bar |
+| `static/` | copied as it is: the stylesheet, the icons, the share card, the brand files the pages use, the playground's scripts (`static/play/`) and `code.js`, which adds the copy, ▶ (playground) and eye (hidden lines) buttons to code blocks, `search.js`, the search of the top bar, `theme.js`, its light and dark switch, and `made/`, the pictures of the projects |
 | `gen/play-highlight.nox` | `gen/highlight.nox` as a WebAssembly module, for the playground's editor |
 | `gen/play-bundle.sh` | writes the playground's `lib.txt`: the core library, the menu's examples and preprocessed C headers |
 | `play/` | examples of the playground's menu that aren't in the core repository |
@@ -103,6 +103,17 @@ A page under `content/` links as if it were in `docs/`.
 Every page tells search engines what it is about: the `summary:` of its
 front matter (`---` lines at the top, for a post and for a page of
 `content/`), else its first sentences. `sitemap.xml` lists the pages.
+
+The bottom of every page has a link that opens an issue about it on the core
+repository (its "Documentation" form, with the page filled in), and one
+that opens its source in GitHub's editor: there for the docs, here for the
+rest.
+
+A page is light or dark by one class, `dark` on its root element, which
+`static/theme.js` sets from the system or from the visitor's choice. A
+stylesheet's dark rules start with `.dark`, never with
+`@media (prefers-color-scheme: dark)`, and a picture that needs two
+versions has both, marked `on-light` and `on-dark`.
 
 ## Publishing
 

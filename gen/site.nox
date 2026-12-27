@@ -1,6 +1,6 @@
 // The Nox website, generated from the docs of the core repository:
 //
-//   nox run gen/site.nox -- [--core DIR] [--out DIR] [--repo URL]
+//   nox run gen/site.nox -- [--core DIR] [--out DIR] [--repo URL] [--site-repo URL]
 //
 // Every Markdown file under core/docs/ becomes a page at the same place
 // (`docs/book/03-numbers.md` is `book/03-numbers.html`, a README is its
@@ -8,7 +8,8 @@
 // pages that exist only on the site: install, community, playground).
 // content/index.md is the home page, and static/ is copied as it is.
 // Links between docs become links between pages; links to other files of
-// the repository go to GitHub. search-index.js holds the text of every
+// the repository go to GitHub, and every page links to its own source
+// there, to report a mistake or correct it. search-index.js holds the text of every
 // page for the search (static/search.js), and sitemap.xml every address.
 //
 // The blogs come from blogs/: each folder is a blog with a blog.md (its
@@ -65,7 +66,8 @@ Site := struct {
     core: *str,
     www: *str,
     out: *str,
-    repo: *str,
+    repo: *str,             // the core repository
+    site_repo: *str,        // this one
     base: *str,             // the site's address without a `/` at its end, for feeds and the pages' own addresses
     pages: List(Page) = .{ },
     blogs: List(Blog) = .{ },
@@ -112,6 +114,7 @@ main := proc() -> Result(Error) {
         .www = "."&,
         .out = "_site"&,
         .repo = "https://github.com/Neperion/nox"&,
+        .site_repo = "https://github.com/Neperion/noxlang"&,
         .base = home,
     };
     args := std.os.args();
@@ -123,6 +126,7 @@ main := proc() -> Result(Error) {
         else if name.eq("--www"&) { site.www = value }
         else if name.eq("--out"&) { site.out = value }
         else if name.eq("--repo"&) { site.repo = value }
+        else if name.eq("--site-repo"&) { site.site_repo = value }
         else if name.eq("--base"&) { site.base = value.trim_end("/"&) }
         else {
             eprintln(f"site: unknown option {name#s}");
@@ -389,9 +393,8 @@ Site.write := proc(this: *mut Self, page: *Page) -> Result(Error) {
     a := this*.a;
     h: String = .{ };
     try this.head(h mut&, page, false);
-    if page*.home or page*.out.eq("play.html"&) {
-        // the home page and the playground use the whole width
-        try h mut&.print(a, f"<main class=\"{"home"& if page*.home else "play"&}\">\n");
+    if wide_class(page)? => class: {
+        try h mut&.print(a, f"<main class=\"{class}\">\n");
         try h mut&.append(a, page*.body);
         try h mut&.append(a, "</main>\n"&);
     } else {
@@ -401,7 +404,7 @@ Site.write := proc(this: *mut Self, page: *Page) -> Result(Error) {
         if has_side { try this.sidebar(h mut&, page) }
         try h mut&.append(a, "<main class=\"doc\">\n"&);
         try h mut&.append(a, try decorate(a, page*.out, page*.body));
-        if page*.section.eq("book"&) { try this.prev_next(h mut&, page) }
+        if has_side { try this.prev_next(h mut&, page) }
         try h mut&.append(a, "</main>\n"&);
         if has_toc {
             try h mut&.append(a, "<nav class=\"toc\"><p>On this page</p><ul>\n"&);
@@ -414,6 +417,15 @@ Site.write := proc(this: *mut Self, page: *Page) -> Result(Error) {
         try h mut&.append(a, "</div>\n"&);
     }
     return this.finish(h mut&, page);
+};
+
+// The class of a page that uses the whole width, without a list of pages
+// or headings beside it; null for the others.
+wide_class := proc(page: *Page) -> ?*str {
+    if page*.home { return "home"& }
+    if page*.out.eq("play.html"&) { return "play"& }
+    if page*.out.eq("made.html"&) or page*.out.eq("libraries.html"&) { return "projects"& }
+    return null;
 };
 
 // `body` with Otus beside one heading of a few pages: reading on the
@@ -458,7 +470,7 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
         path := after_scheme.part(after_scheme.index_of("/"&)? orelse after_scheme.len, after_scheme.len).trim_end("/"&);
         base = try f"<base href=\"{path}/\">\n".allocate(a);
     }
-    try h.print(a, f"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n{base}<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"{root}style.css\">\n");
+    try h.print(a, f"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n{base}<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"{root}style.css\">\n<script src=\"{root}theme.js\"></script>\n");
     if themed {
         try h.print(a, f"<link rel=\"stylesheet\" href=\"{root}blog/themes.css\">\n");
         if page*.blog? => b: {
@@ -488,7 +500,7 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
     kind: *str = "article"& if page*.meta.date.len > 0 else "website"&;
     try h.print(a, f"<meta property=\"og:type\" content=\"{kind}\">\n<meta property=\"og:site_name\" content=\"Nox\">\n<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:image\" content=\"{this*.base}/social.png\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">\n</head>\n<body>\n");
     // the wordmark: dark letters on a light page, light letters on a dark one
-    try h.print(a, f"<header class=\"top\"><a class=\"logo\" href=\"{root}index.html\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"{root}brand/nox-wordmark-on-dark.svg\"><img src=\"{root}brand/nox-wordmark-on-light.svg\" alt=\"Nox\" width=\"76\" height=\"28\"></picture></a><nav>");
+    try h.print(a, f"<header class=\"top\"><a class=\"logo\" href=\"{root}index.html\"><img class=\"on-light\" src=\"{root}brand/nox-wordmark-on-light.svg\" alt=\"Nox\" width=\"76\" height=\"28\"><img class=\"on-dark\" src=\"{root}brand/nox-wordmark-on-dark.svg\" alt=\"Nox\" width=\"76\" height=\"28\"></a><nav>");
     for item: in [
         ("why.html"&, "Why Nox"&, "why"&),
         ("learn/tour.html"&, "Tour"&, "learn"&),
@@ -496,6 +508,8 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
         ("reference/language.html"&, "Reference"&, "reference"&),
         ("compare/zig.html"&, "Compare"&, "compare"&),
         ("blog/index.html"&, "Blogs"&, "blog"&),
+        ("libraries.html"&, "Libraries"&, "libraries"&),
+        ("made.html"&, "Made with Nox"&, "made"&),
         ("play.html"&, "Playground"&, "play"&),
         ("install.html"&, "Install"&, "install"&),
     ] {
@@ -503,11 +517,17 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
         mark: *str = " class=\"here\""& if here else ""&;
         try h.print(a, f"<a href=\"{root}{item.0}\"{mark}>{item.1}</a>");
     }
-    try h.print(a, f"<a href=\"{this*.repo}\">GitHub</a></nav><button class=\"search\" type=\"button\" aria-haspopup=\"dialog\" aria-keyshortcuts=\"/ Control+K Meta+K\">{SEARCH_ICON&}<span>Search</span><kbd>/</kbd></button></header>\n");
+    try h.print(a, f"</nav><button class=\"search\" type=\"button\" aria-haspopup=\"dialog\" aria-keyshortcuts=\"/ Control+K Meta+K\">{SEARCH_ICON&}<span>Search</span><kbd>/</kbd></button><button class=\"theme\" type=\"button\" aria-label=\"Light or dark\">{THEME_ICONS&}</button><a class=\"github\" href=\"{this*.repo}\" title=\"Nox on GitHub\" aria-label=\"Nox on GitHub\">{GITHUB_ICON&}</a></header>\n");
     return .ok;
 };
 
 SEARCH_ICON := "<svg viewBox=\"0 0 16 16\" width=\"15\" height=\"15\" aria-hidden=\"true\"><circle cx=\"6.8\" cy=\"6.8\" r=\"4.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/><path d=\"M10.4 10.4l4 4\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>";
+
+// The sun shows on a dark page and the moon on a light one: what a click
+// gives.
+THEME_ICONS := "<svg class=\"on-dark\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"3\" fill=\"currentColor\"/><path d=\"M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3.05 3.05l1.27 1.27M11.68 11.68l1.27 1.27M3.05 12.95l1.27-1.27M11.68 4.32l1.27-1.27\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\"/></svg><svg class=\"on-light\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\"><path d=\"M13.6 9.9A6 6 0 0 1 6.1 2.4a6 6 0 1 0 7.5 7.5z\" fill=\"currentColor\"/></svg>";
+
+GITHUB_ICON := "<svg viewBox=\"0 0 16 16\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z\"/></svg>";
 
 // The address `page` is published at; a folder's index is the folder's.
 Site.address := proc(this: *mut Self, page: *Page) -> Result(AllocError, *str) {
@@ -567,11 +587,37 @@ section_name := proc(section: *str) -> *str {
     return section;
 };
 
+// What a reader who finds a mistake on `page` can do: an issue that
+// already names the page (its form is `.github/ISSUE_TEMPLATE/4-docs.yml`
+// of the core repository, for this site too), or the file it is made from,
+// open in GitHub's editor. A page about nothing (404) has none.
+Site.mistakes := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(Error) {
+    a := this*.a;
+    if page*.out.eq("404.html"&) { return .ok }
+    address := try this.address(page);
+    encoded := std.http.percent_encode(try a.alloc(u8, 3 * address.len), address);
+    try h.print(a, f"<p>A mistake on this page? <a href=\"{this*.repo}/issues/new?template=4-docs.yml&amp;page={encoded#s}\">Report it</a>");
+    if page*.src.len > 0 {
+        docs := try f"{this*.core}/".allocate(a);
+        repo := this*.site_repo;
+        file := page*.src.part(this*.www.len + 1, page*.src.len);
+        if page*.src.starts_with(docs) {
+            repo = this*.repo;
+            file = page*.src.part(docs.len, page*.src.len);
+        }
+        try h.print(a, f" or <a href=\"{repo}/edit/main/{file}\">correct it on GitHub</a>");
+    }
+    try h.append(a, ".</p>\n"&);
+    return .ok;
+};
+
 // The footer, and the page written out.
 Site.finish := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(Error) {
     a := this*.a;
     root := root_of(page*.out);
-    try h.print(a, f"<footer>Nox is free software under the MIT licence. <a href=\"{this*.repo}\">Source</a> · <a href=\"{root}community.html\">Community</a> · <a href=\"{root}docs.html\">All documentation</a></footer>\n</body>\n</html>\n");
+    try h.append(a, "<footer>\n"&);
+    try this.mistakes(h, page);
+    try h.print(a, f"<p>Nox is free software under the MIT licence. <a href=\"{this*.repo}\">Source</a> · <a href=\"{root}community.html\">Community</a> · <a href=\"{root}docs.html\">All documentation</a></p>\n</footer>\n</body>\n</html>\n");
     path := try f"{this*.out}/{page*.out}".allocate(a);
     try make_dirs(this*.s, a, path);
     try fs.write_file(this*.s, path, h*.text);
@@ -753,32 +799,39 @@ Site.feed := proc(this: *mut Self, dir: *str, title: *str, posts: *[]usize) -> R
     return .ok;
 };
 
-// The pages of `page`'s section, its index first. On a phone the list
-// stands above the page, so it is folded there: before it is drawn, by the
-// script right after it (without scripts it stays open).
-Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
+// The pages of `section` as the list beside them has them: its index, the
+// ones ORDER names, then the rest in file name order.
+Site.pages_of := proc(this: *mut Self, section: *str) -> Result(AllocError, *[]*Page) {
     a := this*.a;
-    root := root_of(page*.out);
-    index := try f"{page*.section}/index.html".allocate(a);
-    try h.print(a, f"<nav class=\"side\" aria-label=\"Pages\"><details open><summary class=\"section\">{section_name(page*.section)}</summary><ul>\n");
+    index := try f"{section}/index.html".allocate(a);
     listed: List(*Page) = .{ };
     for p: in this*.pages.elems {
-        if p*.section.eq(page*.section) and p*.out.eq(index) { try listed mut&.append(a, p) }
+        if p*.section.eq(section) and p*.out.eq(index) { try listed mut&.append(a, p) }
     }
     for out: in ORDER {
         for p: in this*.pages.elems {
-            if p*.section.eq(page*.section) and p*.out.eq(out) { try listed mut&.append(a, p) }
+            if p*.section.eq(section) and p*.out.eq(out) { try listed mut&.append(a, p) }
         }
     }
     for p: in this*.pages.elems {
-        if !p*.section.eq(page*.section) or p*.out.eq(index) { continue }
+        if !p*.section.eq(section) or p*.out.eq(index) { continue }
         known := false;
         for out: in ORDER {
             if p*.out.eq(out) { known = true }
         }
         if !known { try listed mut&.append(a, p) }
     }
-    for p: in listed.elems {
+    return listed.elems;
+};
+
+// The list of the section's pages. On a phone it stands above the page, so
+// it is folded there: before it is drawn, by the script right after it
+// (without scripts it stays open).
+Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
+    a := this*.a;
+    root := root_of(page*.out);
+    try h.print(a, f"<nav class=\"side\" aria-label=\"Pages\"><details open><summary class=\"section\">{section_name(page*.section)}</summary><ul>\n");
+    for p: in try this.pages_of(page*.section) {
         mark: *str = " class=\"here\""& if p**.out.eq(page*.out) else ""&;
         try h.print(a, f"<li><a href=\"{root}{p**.out}\"{mark}>{p**.title}</a></li>\n");
     }
@@ -791,28 +844,24 @@ Site.sidebar := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(All
 // at), and keeps it open beside the page.
 FOLD := "<script>(() => { const list = document.querySelector('nav.side details'), phone = matchMedia('(max-width: 760px)'); const fold = () => { list.open = !phone.matches; list.firstElementChild.tabIndex = phone.matches ? 0 : -1; }; fold(); phone.addEventListener('change', fold); })()</script>\n";
 
-// Links to the chapters before and after, in file name order.
+// Links to the section's pages before and after, in the order of the list
+// beside them. The index is that list again, so it is no page to go on
+// from.
 Site.prev_next := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(AllocError) {
     a := this*.a;
     root := root_of(page*.out);
     if page*.out.ends_with("index.html"&) { return .ok }
-    chapters: List(*Page) = .{ };
-    for p: in this*.pages.elems {
-        if p*.section.eq("book"&) and !p*.out.ends_with("index.html"&) {
-            try chapters mut&.append(a, p);
+    pages := try this.pages_of(page*.section);
+    try h.append(a, "<nav class=\"prev-next\" aria-label=\"Previous and next page\">"&);
+    for p: in pages, n: in 0.. {
+        if !p**.out.eq(page*.out) { continue }
+        if n > 0 and !pages[n - 1]**.out.ends_with("index.html"&) {
+            prev := pages[n - 1]*;
+            try h.print(a, f"<a class=\"prev\" href=\"{root}{prev*.out}\">← {prev*.title}</a>");
         }
-    }
-    try h.append(a, "<nav class=\"prev-next\">"&);
-    for p: in chapters.elems, n: in 0.. {
-        if p**.out.eq(page*.out) {
-            if n > 0 {
-                prev := chapters.elems[n - 1]*;
-                try h.print(a, f"<a class=\"prev\" href=\"{root}{prev*.out}\">← {prev*.title}</a>");
-            }
-            if n + 1 < chapters.elems.len {
-                next := chapters.elems[n + 1]*;
-                try h.print(a, f"<a class=\"next\" href=\"{root}{next*.out}\">{next*.title} →</a>");
-            }
+        if n + 1 < pages.len {
+            next := pages[n + 1]*;
+            try h.print(a, f"<a class=\"next\" href=\"{root}{next*.out}\">{next*.title} →</a>");
         }
     }
     try h.append(a, "</nav>\n"&);

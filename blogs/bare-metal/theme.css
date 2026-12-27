@@ -5,10 +5,8 @@
   background-image: linear-gradient(#dde8f7 1px, transparent 1px), linear-gradient(90deg, #dde8f7 1px, transparent 1px);
   background-size: 20px 20px;
 }
-@media (prefers-color-scheme: dark) {
-  .theme-bare-metal { --b-bg: #0b1d33; --b-fg: #dbe8fb; --b-muted: #8fa8c8; --b-accent: #ffcc66; --b-line: #24446b; --b-code-bg: #0f2742;
-    background-image: linear-gradient(#11294a 1px, transparent 1px), linear-gradient(90deg, #11294a 1px, transparent 1px); }
-}
+.dark .theme-bare-metal { --b-bg: #0b1d33; --b-fg: #dbe8fb; --b-muted: #8fa8c8; --b-accent: #ffcc66; --b-line: #24446b; --b-code-bg: #0f2742;
+  background-image: linear-gradient(#11294a 1px, transparent 1px), linear-gradient(90deg, #11294a 1px, transparent 1px); }
 .theme-bare-metal .masthead { border-bottom: 2px solid var(--b-fg); }
 .theme-bare-metal .masthead .blogname { text-transform: uppercase; letter-spacing: .12em; font-size: 2.2rem; }
 .theme-bare-metal .masthead.mini .blogname { font-size: 1.4rem; }

@@ -1,5 +1,6 @@
 /* Inside the compiler: a terminal. Dark in light mode too. */
 .theme-inside-the-compiler {
+  color-scheme: dark;
   --b-bg: #0d1117; --b-fg: #d6dde6; --b-muted: #8b96a5; --b-accent: #3fd17a; --b-line: #263040; --b-code-bg: #161b22;
   --b-head: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
   --kw: #ff7ab8; --kd: #c3a6ff; --ty: #5fd4e6; --fn: #82b1ff; --fld: #ffab91; --cst: #ffcb6b; --num: #f7d774;

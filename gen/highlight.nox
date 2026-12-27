@@ -459,6 +459,14 @@ messages := proc(a: Allocator, out: *mut String, text: *str) -> Result(AllocErro
         }
         body := l.trim_start(" "&);
         try escape(a, out, l.part(0, l.len - body.len));
+        // `FILE:LINE:COL: error: ...`: where, then the head as below
+        if body.index_of(": "&)? => place: {
+            head := body.part(place + 2, body.len);
+            if body.part(0, place).index_of_scalar(' ') == null and (head.starts_with("error:"&) or head.starts_with("warning:"&)) {
+                try span(a, out, "dm"&, body.part(0, place + 2));
+                body = head;
+            }
+        }
         if try headed(a, out, body, "error return trace:"&, "de"&) {
             continue;
         }
