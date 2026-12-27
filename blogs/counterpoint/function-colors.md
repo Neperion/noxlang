@@ -116,7 +116,8 @@ disagrees on the *mechanism* (a different kind of function).
 ## The price he warned about
 
 He was right about the cost, and Nox pays it. `Evented` runs each task on
-a fiber: a stack of its own, mapped when the task starts.
+a fiber: a stack of its own, mapped when the task starts or taken over
+from a task that finished.
 That's the green-thread trade:
 
 - **Memory.** Untouched pages of a stack cost nothing, but the address
@@ -130,8 +131,8 @@ That's the green-thread trade:
   overflow" rather than a write over someone else's memory, and where
   `nox stack` can count a task's worst case, the stack is sized from it
   rather than guessed.
-- **Switching** costs a register save and restore through `swapcontext`,
-  more than polling a state machine.
+- **Switching** costs saving and restoring the registers, more than
+  polling a state machine.
 
 What Nox gets back: a task can call *anything*, recursion included, with
 no boxing of recursive futures, and the whole library is reused as is.

@@ -463,6 +463,13 @@ Site.head := proc(this: *mut Self, h: *mut String, page: *Page, themed: bool) ->
         try h.print(a, f"<script src=\"{root}code.js\" defer></script>\n");
     }
     try h.print(a, f"<link rel=\"icon\" href=\"{root}favicon.svg\" type=\"image/svg+xml\">\n<link rel=\"apple-touch-icon\" href=\"{root}apple-touch-icon.png\">\n");
+    // a post's summary, for search engines and for the card below
+    if page*.meta.summary.len > 0 {
+        plain := try String.from(a, page*.meta.summary);
+        try plain mut&.replace(a, "`"&, ""&);
+        summary := try blogs.xml_escape(a, plain.text);
+        try h.print(a, f"<meta name=\"description\" content=\"{summary}\">\n<meta property=\"og:description\" content=\"{summary}\">\n");
+    }
     // the card a link shows when it is shared (needs an absolute address)
     try h.print(a, f"<meta property=\"og:title\" content=\"{title}\">\n<meta property=\"og:image\" content=\"{this*.base}/social.png\">\n<meta name=\"twitter:card\" content=\"summary_large_image\">\n</head>\n<body>\n");
     // the wordmark: dark letters on a light page, light letters on a dark one
@@ -509,7 +516,7 @@ Site.write_blog := proc(this: *mut Self, page: *Page) -> Result(Error) {
     b := page*.blog? orelse return .ok;
     blog := this*.blogs.elems[b];
     try h mut&.print(a, f"<div class=\"blogbox theme-{blog*.name}\">\n");
-    try this.masthead(h mut&, blog, root, false);
+    try this.masthead(h mut&, blog, root, false, "h1"& if page*.is_index else "p"&);
     if page*.is_index {
         try h mut&.append(a, "<div class=\"blog-index\">\n<main class=\"posts\">\n<ul class=\"post-list\">\n"&);
         for n: in blog*.posts.elems {
@@ -553,10 +560,13 @@ about_note := proc() -> *str {
     return "<p class=\"note\">Posts here are by the Nox project and written with Claude. Every Nox example in them is compiled by the site's tests, and the programs for a computer are run too.</p>\n"&;
 };
 
-Site.masthead := proc(this: *mut Self, h: *mut String, blog: *Blog, root: *str, mini: bool) -> Result(Error) {
+// A blog's name and tagline. The name is the heading of the blog's own page
+// (`h1`) and of its card in the list of blogs (`h2`); over a post, whose
+// heading is its title, it is a paragraph (`p`).
+Site.masthead := proc(this: *mut Self, h: *mut String, blog: *Blog, root: *str, mini: bool, tag: *str) -> Result(Error) {
     a := this*.a;
     home := try f"{root}blog/{blog*.name}/index.html".allocate(a);
-    try h.print(a, f"<header class=\"masthead{" mini"& if mini else ""&}\">\n<p class=\"blogname\"><a href=\"{home}\">{blog*.meta.title}</a></p>\n");
+    try h.print(a, f"<header class=\"masthead{" mini"& if mini else ""&}\">\n<{tag} class=\"blogname\"><a href=\"{home}\">{blog*.meta.title}</a></{tag}>\n");
     try h.print(a, f"<p class=\"tagline\">{try this.inline_html(blog*.meta.tagline)}</p>\n");
     if !mini {
         try h.print(a, f"<nav><a href=\"{home}\">Posts</a><a href=\"{root}blog/{blog*.name}/feed.xml\">Feed</a><a href=\"{root}blog/index.html\">All blogs</a></nav>\n");
@@ -586,7 +596,7 @@ Site.all_blogs := proc(this: *mut Self, h: *mut String, page: *Page) -> Result(E
     for b: in try this.blog_order() {
         blog := this*.blogs.elems[b*];
         try h.print(a, f"<section class=\"blogcard theme-{blog*.name}\">\n");
-        try this.masthead(h, blog, root, true);
+        try this.masthead(h, blog, root, true, "h2"&);
         try h.append(a, "<ul class=\"post-list\">\n"&);
         for n: in blog*.posts.elems, k: in 0.. {
             if k == 3 { break }

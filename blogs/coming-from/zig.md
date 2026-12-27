@@ -36,7 +36,7 @@ and a few of them point the other way from what your fingers expect.
 | `a +% b` | `u32.wrapping.add(a, b)`, or `using u32.wrapping;` |
 | `@import("file.zig")` | `import("file.nox")` |
 | `pub fn` | one `export { ... }` list per file |
-| `@cImport(@cInclude("math.h"))` | `import("math.h")` |
+| `b.addTranslateC(...)` in `build.zig` | `import("math.h")` |
 | `std.debug.print("{d}\n", .{n})` | `println(f"{n}")` |
 | `test "name" { }` | `test_name := proc() -> Result(Error) { }` |
 
@@ -167,8 +167,9 @@ is unrolled by itself, as `inline for` would be, and a `switch` on a
 
 **Reading `undefined` is a compile error.** `x: T;` declares a local
 with no value, as `var x: T = undefined;` does, but reading it before
-every path has written it doesn't compile. For heap memory, the
-`DebugAllocator` fills fresh blocks with `0xAA`, as Zig does.
+every path has written it doesn't compile. For heap memory, checked
+builds fill freed blocks with `0xAA`, and the `DebugAllocator` fresh
+ones too, as Zig does.
 
 **Loop captures are pointers.** `for x: in xs` gives a pointer to each
 item, read-only or writable depending on `xs`, so you read `x*` and
@@ -176,15 +177,17 @@ write `x* = 0` without a separate `|*x|` form.
 
 ## What you'll miss
 
-**`zig cc` and the bundled toolchain.** Nox compiles to C and calls the
-system's C compiler, so cross-compiling needs a cross C compiler
-installed; Zig ships one, with libc for every target. Nox's native
-backend, which writes x86-64 machine code itself, is on its way to
-being the default for debug builds.
+**`zig cc` and the bundled toolchain.** Zig ships a C compiler, with
+libc for every target. Nox writes its machine code itself, and builds a
+program that uses no C for x86-64 Linux or WebAssembly with nothing else
+installed. C headers, C files and the other targets need a C compiler on
+your machine, and a cross one when the target is another system.
 
-**`build.zig` and the package manager.** A Nox program is built with
-command-line options today. A build system written in Nox is on the
-[roadmap](../../reference/roadmap.md).
+**`build.zig`.** A `build.nox` names the packages a project uses, by
+address and hash or by path, much as `build.zig.zon` does, and
+`nox fetch` gets them. It is a list, read and never run: the steps of a
+build are command-line options today. A build system written in Nox is
+on the [roadmap](../../reference/roadmap.md).
 
 **Duck-typed `anytype` without ceremony.** It works the same way in a
 `with T: type` block, but Nox asks you to start that block with guards

@@ -153,11 +153,10 @@ Kladov likes that Zig names the sequence first and the item after it,
 `while lines mut&.next()? => line:`, the value first, then where it goes. The
 difference is what does the binding. In Zig it's a capture, and each
 construct places it its own way: after the condition of `if` and
-`while`, after the sequences of `for`, in switch prongs, after `catch`,
-`else` and `errdefer`, with a `*` inside the pipes for a pointer, and several names at once
-only in `for`. A `while` also takes
-a continue expression after a colon, the form Kladov names as the one he
-dislikes.
+`while`, after the sequences of `for`, in switch prongs, after `catch`
+and `else`, with a `*` inside the pipes for a pointer, and several names
+at once only in `for`. A `while` also takes a continue expression after
+a colon, the form Kladov names as the one he dislikes.
 
 Nox has two rules. A colon after a name declares it, wherever the name
 appears: `n := 5`, `for i: in 0..n`, `=> v:`, parameters, fields, and
@@ -324,7 +323,7 @@ the rare error.
 
 ## The `@` namespace
 
-Zig has 46 keywords and 125 builtins in a namespace of their own,
+Zig has 46 keywords and 128 builtins in a namespace of their own,
 marked with `@`. Kladov likes them because each cast gets a name of its
 own, and Nox agrees that a cast should have a name. In Nox the name lives
 on the type: `u8.from(n)`, `u32.truncate(x)`, `T.size`, `T.fields`,
@@ -503,14 +502,16 @@ is wrong.
 ## Where Zig is still ahead
 
 - **The toolchain.** One download compiles C and C++ for most targets,
-  cross-compiles out of the box, and builds and fetches packages. Nox
-  leans on your C compiler for most targets and has no package manager.
+  cross-compiles out of the box, and has a build system and packages.
+  Nox needs a C compiler on your machine for C headers and for most
+  other systems, and its packages are a list of addresses, with no build
+  scripts.
 - **Shorter where it counts.** `!void` infers a function's error set
   and spells the type in two characters. Nox asks you to name the
   error type.
-- **Years of real use.** Bun, Ghostty and TigerBeetle are written in
-  Zig. Every rule in this post has been tested against far less Nox
-  code than that.
+- **Years of real use.** Ghostty and TigerBeetle are written in Zig, and
+  Bun was for its first years. Every rule in this post has been tested
+  against far less Nox code than that.
 
 The zen ends with serving the users, and Zig serves them well. Our
 disagreement is narrower than this post's length suggests: we think a

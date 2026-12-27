@@ -98,15 +98,15 @@ test_interfaces := proc() -> Result(Error) {
 
 ## Why that matters at scale
 
-`Stream`'s table has 34 operations: memory for tasks, starting and
+`Stream`'s table has 43 operations: memory for tasks, starting and
 awaiting them, sleeping, clocks, every file, directory, process and
 network operation. Each has a default, the plain blocking call to the
 OS. So:
 
 - `Stream.blocking()` is the defaults and nothing else.
-- `stream.Threaded` sets ten: tasks go to a thread pool, and reads of
+- `stream.Threaded` sets twelve: tasks go to a thread pool, and reads of
   sockets and pipes wait in a loop that notices cancellation.
-- `stream.Evented` sets ten too: tasks become fibers, and sleeping,
+- `stream.Evented` sets sixteen: tasks become fibers, and sleeping,
   reading and accepting park the fiber instead of blocking the thread.
 
 Adding an operation to `Stream` (UDP was added late) means adding one
@@ -137,7 +137,7 @@ the table is a value you can print, compare, copy and change.
 
 ## When not to use it
 
-An interface means an indirect call, which the C compiler can't inline.
+An interface means an indirect call, which the compiler can't inline.
 When the implementation is known at compile time, a generic procedure
 (`with T: type`) is the better tool: it's specialized for each type and
 the calls are direct. The standard library uses interfaces where the

@@ -140,10 +140,10 @@ main := proc() {
 Writing a whole `Control` stores the register once. Writing one field,
 as in `systick*.control.enable = false`, does what the hardware needs:
 it reads the whole 32-bit register, changes the bit and writes the whole
-register back. That's visible in the generated C:
+register back. For a Cortex-M, Nox writes C, and it's visible there:
 
 ```text
-rr_ = *ra_; __builtin_memcpy(&rv_, &rr_, sizeof rr_); rv_.enable = rx_; __builtin_memcpy(&rr_, &rv_, sizeof rr_); *ra_ = rr_;
+rr_ = *ra_; __builtin_memcpy(&rv_, &rr_, sizeof rr_); __auto_type rn_ = rx_; (rv_).enable = rn_; __builtin_memcpy(&rr_, &rv_, sizeof rr_); *ra_ = rr_;
 ```
 
 The read has a side effect worth knowing on this particular register:
@@ -160,46 +160,48 @@ status 0.
 
 ```sh
 $ nox build systick.nox --target arm-freestanding --cpu cortex-m3 --cc arm-none-eabi-gcc -O small -o systick.elf
-systick.elf: flash 1.3 KiB of 4 MiB (0.1%), RAM 8 B of 256 KiB (0.1%) + stack
+systick.elf: flash 716 B of 4 MiB (0.1%), RAM 8 B of 256 KiB (0.1%) + stack
 $ qemu-system-arm -M mps2-an385 -nographic -monitor none -semihosting-config enable=on,target=native -kernel systick.elf
 500 ticks of SysTick, timer off
 ```
 
 `--cc arm-none-eabi-gcc` hands the C to GCC's Arm toolchain. Without it,
-Nox uses clang, which works just as well: 1.3 KiB here too.
+Nox uses clang, which works just as well: 744 bytes.
 
 The run takes about 0.54 seconds of wall time: 500 one-millisecond
 ticks plus QEMU's start-up. The same program in each build mode:
 
 | Build | Runtime checks | Flash | RAM |
 |---|---|---|---|
-| `-O debug` (the default) | yes | 8.4 KiB | 8 B |
-| `-O safe` | yes | 3.3 KiB | 8 B |
-| `-O small` | no | 1.3 KiB | 8 B |
+| `-O debug` (the default) | yes | 4.4 KiB | 16 B |
+| `-O safe` | yes | 2.3 KiB | 16 B |
+| `-O small` | no | 716 B | 8 B |
 
-All three print the same line and exit with status 0. The 8 bytes of
-RAM are `ms` and one flag of the panic handler, plus padding.
+All three print the same line and exit with status 0. The RAM is `ms`
+and a flag or two of the start-up code and the panic handler, plus
+padding.
 
-## Where the 1.3 KiB go
+## Where the 716 bytes go
 
 `nox size` breaks the flash down by what put it there:
 
 ```text
   bytes  code (flash)
-    280  write_string  builtin/format.nox:996
-    188  pad  builtin/format.nox:86
-    172  an f-string  systick.nox:41
     148  nox_start (runtime)
-     78  write_bytes  builtin/format.nox:58
+     96  an f-string  systick.nox:41
+     78  write_bytes  builtin/format.nox:61
      64  Reset_Handler (runtime)
+     48  to_console  std/io.nox:198
+     46  flush  builtin/format.nox:52
 ```
 
-Most of it is printing: the formatter's string writer and padding, and
-the f-string that builds the result line. The formatter works in the
+The largest piece is the start-up code: `Reset_Handler` copies `.data`
+and clears `.bss`, then `nox_start` sets the program up and calls
+`main`, which the compiler put inside it. Most of the rest is printing,
+starting with the f-string that builds the result line. An f-string
+brings in only what its own values need, and the formatter works in the
 width of the integer it's given, so printing a `u32` on a 32-bit chip
-stays 32-bit, and no 64-bit division routine from libgcc gets pulled
-in. Next comes the start-up code: `Reset_Handler` copies `.data` and
-clears `.bss`, then `nox_start` sets the program up and calls `main`.
+stays 32-bit, and no 64-bit division routine from libgcc gets pulled in.
 
 That's the log. It's one file and a board, and the program prints a
 line and exits cleanly.

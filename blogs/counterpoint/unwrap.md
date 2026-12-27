@@ -40,9 +40,10 @@ Nox has two "unwrap"s, and both are one character or less of ceremony:
 - `x?` on an optional is the payload, or a panic:
   `panic: attempt to unwrap null`.
 - `r.ok` on a `Result` is the `ok` payload, or a panic:
-  `panic: access of inactive union variant 'ok'`. (A `Result` is an
-  ordinary union with `ok` and `err` variants, so this is just a variant
-  access, checked like any other.)
+  `panic: access of '.ok', but the Result holds the error
+  .invalid_character`. (A `Result` is an ordinary union with `ok` and
+  `err` variants, so this is just a variant access, checked like any
+  other, with the error in the message.)
 
 There's no `expect`. The "with a reason" version is `orelse` plus a panic,
 which the standard library itself uses:
@@ -179,7 +180,8 @@ message", but "the bad pattern never gets built".
 ## Scorecard
 
 - Easiest panic in Rust: `unwrap`. In Nox: `?` and `.ok`.
-- Both always report the line in Nox; neither says why.
+- Both always report the line in Nox, and `.ok` the error it found;
+  neither says why you thought it couldn't happen.
 - Easiest *non*-panic in both: `?` in Rust, `try` in Nox. Nox's version
   comes with a trace of every hop.
 - Constant inputs: Rust panics at startup. Nox refuses to compile.

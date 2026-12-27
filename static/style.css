@@ -153,7 +153,7 @@ main.home { max-width: 62rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
 main.blogs { max-width: 76rem; margin: 0 auto; padding: 2.2rem 1.5rem 3.5rem; }
 main.blogs h1 { font-size: 2.3rem; margin: 0 0 .4rem; }
 main.blogs .lede { color: var(--muted); max-width: 46rem; margin: 0 0 2rem; }
-.blog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 1.4rem; }
+.blog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr)); gap: 1.4rem; }
 .blogcard { padding: 1.3rem 1.4rem 1rem; border: 1px solid var(--b-line); border-radius: 10px; }
 .blogcard .post-list li { margin-bottom: .9rem; }
 .blogcard .post-list .title { font-size: 1.02rem; }

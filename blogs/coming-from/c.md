@@ -6,8 +6,8 @@ summary: Nox for C programmers. What maps one to one, the false friends that loo
 
 You already know most of Nox. It has C's machine model: values laid out
 in memory, pointers you take and follow yourself, no garbage collector,
-no hidden allocation, no exceptions. It compiles to C and calls C
-directly, headers included. This phrasebook starts with what translates
+no hidden allocation, no exceptions. It calls C directly, headers
+included. This phrasebook starts with what translates
 word for word, then the false friends, then what you'll miss.
 
 ## Word for word

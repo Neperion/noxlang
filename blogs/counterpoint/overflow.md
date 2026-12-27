@@ -176,12 +176,12 @@ agree.
 And `fast`? There, overflow isn't "wraps". It's undefined behaviour: the
 language makes no promise, and the compiler may assume it never happens.
 With today's compiler the 255 version prints `0` in `fast`, because the
-C that Nox writes adds with C's own `+`, which wraps. Don't lean on it.
+processor's own addition wraps. Don't lean on it.
 The rule is there so the optimizer can use it, as it uses every check
 that `fast` removes: an index assumed in bounds, a union variant assumed
 active, a `switch` assumed to have matched. A program that breaks one of
-them gets C's undefined behaviour, with C's surprises, and a different
-backend or a newer C compiler may surprise differently.
+them gets C's undefined behaviour, with C's surprises, and another
+target or a newer compiler may surprise differently.
 
 That's the point. `fast` is a promise you make to the compiler: "I've
 tested this in `debug` and `safe`, I'm sure, take the checks out." If

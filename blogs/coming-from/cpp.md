@@ -217,8 +217,8 @@ read longer: `a.add(b).scale(2.0)`.
 entirely. A struct's fields are visible wherever the struct is.
 
 **The standard library's breadth.** `std` has lists, hash maps, sorting,
-files, processes, threads, sockets, JSON and formatting, but no ranges
-library, no `<algorithm>`, and no regular expressions yet.
+files, processes, threads, sockets, HTTP and TLS, JSON, regular
+expressions and formatting, but no ranges library and no `<algorithm>`.
 
 ## What you get for it
 

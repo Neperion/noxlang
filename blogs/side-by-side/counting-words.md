@@ -1,6 +1,6 @@
 ---
-date: 2026-12-13
-summary: The word-frequency program from a well-known comparison, written the simple way in C, Go, Rust, Zig and Nox, and measured: lines, build time, size, run time and memory. Nox is close to C in both its fast and its checked build, and loses on memory.
+date: 2026-12-27
+summary: The word-frequency program from a well-known comparison, written the simple way in C, Go, Rust, Zig and Nox, and measured: lines, build time, size, run time and memory. Nox builds the fastest, runs a third behind C, and loses on memory.
 ---
 # Counting words in five languages
 
@@ -294,44 +294,51 @@ table.
 
 ## The numbers
 
-Measured on a cloud VM (4 vCPUs of an Intel Xeon at 2.30 GHz, Ubuntu
-24.04) with GCC 13.3, Go 1.24.7, Rust 1.97.0, Zig 0.17.1 and the Nox
-compiler of this post's date. Each program ran 11 times, all of them
-taking turns, and the table gives the best run; peak memory is the
+Measured on a cloud VM (4 vCPUs of an Intel Xeon at 2.10 GHz, Ubuntu
+24.04) with GCC 13.3, Go 1.27.5, Rust 1.101.0, Zig 0.17.1 and the Nox
+compiler of this post's date. Each program ran 21 times (Go 11), all of
+them taking turns, and the table gives the best run; peak memory is the
 largest resident size.
 
 | | lines | build | size (stripped) | run | peak memory |
 |---|---:|---:|---:|---:|---:|
-| C, `gcc -O2` | 63 | 0.06 s | 14 KB | 0.172 s | 52 MB |
-| Zig, `ReleaseFast` | 30 | 13 s | 570 KB | 0.176 s | 51 MB |
-| Nox, `-O fast` | 34 | 0.86 s | 62 KB | 0.191 s | 118 MB |
-| Nox, `-O safe` | 34 | 1.09 s | 80 KB | 0.196 s | 119 MB |
-| Rust, `--release` | 19 | 0.24 s | 365 KB | 0.200 s | 52 MB |
-| Zig, `ReleaseSafe` | 30 | 13 s | 622 KB | 0.259 s | 52 MB |
-| Go | 38 | 0.13 s | 1.4 MB | 0.893 s | 277 MB |
+| C, `gcc -O2` | 63 | 0.07 s | 14 KB | 0.191 s | 53 MB |
+| Zig, `ReleaseFast` | 30 | 16 s | 583 KB | 0.191 s | 52 MB |
+| Rust, `--release` | 19 | 0.24 s | 370 KB | 0.227 s | 53 MB |
+| Nox, `-O fast` | 34 | 0.03 s | 50 KB | 0.258 s | 118 MB |
+| Zig, `ReleaseSafe` | 30 | 16 s | 637 KB | 0.277 s | 52 MB |
+| Nox, `-O safe` | 34 | 0.04 s | 100 KB | 0.295 s | 118 MB |
+| Go | 38 | 0.15 s | 1.6 MB | 0.796 s | 326 MB |
 
 How to read the columns:
 
 - **Lines** leave out blank lines and comments.
 - **Build** is a rebuild after editing the source, with whatever the
   toolchain caches (Go's compiled standard library, Rust's precompiled
-  one) already there. A first build costs more for Go (2.9 s) and Zig
-  (17 s). Zig compiles the parts of its standard library the program
-  uses, every time, through LLVM; its debug build, without LLVM, takes
-  3.7 s.
-- **Size** is after `strip`. C, Nox and Rust link the C library
-  dynamically, so theirs doesn't count it; Go and Zig are static. Zig's
-  unstripped binary is 4.2 MB, mostly debug information it keeps by
-  default.
+  one, Nox's own cache) already there. Without its cache, Nox builds the
+  program in 0.07 s. Zig compiles the parts of its standard library the
+  program uses, every time, through LLVM; its debug build, without LLVM,
+  takes 0.4 s after an edit.
+- **Size** is after `strip`. C and Rust link the C library dynamically,
+  so theirs doesn't count it; Nox, Go and Zig are static and use none.
+  Zig's unstripped binary is 4.2 MB, mostly debug information it keeps
+  by default.
 - **Checks**: C and Nox's `fast` build check nothing. Rust's release
   build checks bounds but not overflow, Go checks bounds always, Zig's
   `ReleaseSafe` and Nox's `safe` check both.
 
 ## Where Nox stands
 
-**Fast build: close to C, Zig and Rust.** Within 11% of the C program,
-which brings a hash table tuned for exactly this. The compiled program
-is the C that Nox writes, built by GCC at `-O3`.
+**Build time: the fastest of the five.** Nox writes the machine code and
+the executable itself, with its own optimizer and linker, and keeps what
+an edit didn't change. A change to this program is built with full
+optimization in 0.03 s.
+
+**Run time: a third behind C and Zig.** 0.258 s against 0.191 s for the C
+program, which brings a hash table tuned for exactly this, and 14%
+behind Rust. GCC and LLVM have had decades to learn what a loop over
+bytes can become, and Nox's own optimizer is young. That's the price of
+the paragraph above, and we expect it to come down.
 
 **Memory: worse than everyone but Go.** C and Rust grow their buffer
 with `realloc`, which gives each outgrown block back: 52 MB, whether the
@@ -343,18 +350,11 @@ input. A size hint for files in `read_to_end`, and an arena that lets
 its last block move when it grows, would close the gap. Both are on our
 list.
 
-**The checked build costs 3%.** Nox's `safe` build takes 0.196 s, 3%
-over its `fast` build and ahead of Rust's release build, which checks
-less. Zig's `ReleaseSafe` costs 47% over `ReleaseFast` here. The hot loop
-walks the text as a slice, which checks nothing.
+**The checked build costs 14%.** Nox's `safe` build takes 0.295 s, close
+to Zig's `ReleaseSafe`, which costs 45% over `ReleaseFast` here. The hot
+loop walks the text as a slice, which checks nothing.
 [The ledger](../the-ledger/what-safe-costs.md) prices the checks on
 more programs.
-
-**Build time: slower than C, Go and Rust, much faster than Zig.** The
-program and the parts of `std` it uses become 320 KB of C. Nox checks
-them and writes that C in 0.14 s; the rest of the 0.86 s is GCC at
-`-O3`. Debug builds will skip GCC: the native backend, which writes
-x86-64 machine code itself, is on its way to becoming their default.
 
 **Go** is the outlier here because the simple Go program does more
 work: `bytes.Fields` builds a slice of 7 million words before counting

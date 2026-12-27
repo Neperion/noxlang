@@ -23,7 +23,7 @@ can't.
 | `&x`, `&mut x`, `*p` | `x&`, `x mut&`, `p*` |
 | `&T`, `&mut T` | `*T`, `*mut T` |
 | `&str`, `&[T]` | `*str`, `*[]T` |
-| `String`, `Vec<T>` | `List(u8)`, `List(T)`, with an allocator |
+| `String`, `Vec<T>` | `String`, `List(T)`, with an allocator |
 | `Option<T>`, `None` | `?T`, `null` |
 | `Result<T, E>` | `Result(E, T)`: the error comes first |
 | `x?` | `try x` |
@@ -241,12 +241,13 @@ variables are bytes, as `OsStr` is. Iterating a string gives bytes;
 
 ## What you'll miss
 
-**The borrow checker.** Use after free, data races and dangling
-pointers are not compile errors. Checked builds and the `DebugAllocator`
-catch many of them at run time, with a message and a location, and
-`nox audit` lists the places the compiler can't check. It is still the
-largest difference, and the reason to stay with Rust if it's what you
-need.
+**The borrow checker.** The compiler reports a use after free or a
+dangling pointer when it can see it for certain, mostly within one
+procedure, and says nothing about the rest, data races included. Checked
+builds and the `DebugAllocator` catch many more at run time, with a
+message and a location, and `nox audit` lists the places the compiler
+can't check. It is still the largest difference, and the reason to stay
+with Rust if it's what you need.
 
 **Traits.** There's no `impl Trait for Type`. Generic code asks
 questions about a type instead (`T.has.method(...)`, `T.is.integer()`),
@@ -259,10 +260,11 @@ loop. `for x: in items, i: in 0..` walks two things at once, and
 `with it := map&.iterator() while it mut&.next()? => e: { }` drives any
 iterator by hand.
 
-**Cargo and crates.io.** There's no package manager yet. A Nox program
-imports files by path, and C libraries by their headers; a build system
-written in Nox, like Zig's `build.zig`, is on the
-[roadmap](../../reference/roadmap.md).
+**Cargo and crates.io.** A `build.nox` names the packages a project
+uses, by address and hash or by path, and `nox fetch` gets them. There's
+no registry to search and no version solver. C libraries come in through
+their headers. A build system written in Nox, like Zig's `build.zig`, is
+on the [roadmap](../../reference/roadmap.md).
 
 **Macros and `derive`.** Compile-time code is ordinary Nox, so there's
 no second language to learn, but also no way to generate syntax.
@@ -274,8 +276,9 @@ Printing works on every value without a `derive`.
   or a type is the same code that runs at run time.
 - Allocators as values. Every allocation is visible in the code, and a
   test fails if it leaks.
-- Quick builds: `nox check` goes through the compiler's own 57,000 lines
-  in about 0.6 s.
+- Quick builds: `nox check` goes through the compiler's own 178,000
+  lines in about 0.6 s, and an optimized build of a small program takes
+  less than a tenth of one.
 - C libraries through their headers, with no bindings to write.
 - One kind of function for blocking and evented I/O: no `async`
   colours, no runtime to pick.

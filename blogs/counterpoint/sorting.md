@@ -74,7 +74,7 @@ type), no `void *` (the comparison takes two `Person`s), and no
 And it isn't an indirect call. In Nox a `proc(...)` value, as opposed to a
 *pointer* to a procedure, only exists at compile time, like a type. So
 `less_than` is a compile-time argument, and every distinct comparison gets
-its own instance of the sort, with the comparison right there for the C
+its own instance of the sort, with the comparison right there for the
 compiler to inline. Hartzell points out that `qsort`'s indirect call can't
 be optimized across the library boundary, so hot code ends up with a
 hand-written sort. Here the "function pointer" was never a pointer. If
@@ -89,14 +89,15 @@ types: `proc` is free, `*proc` is a call through memory.
 
 ## Plain `sort`, and what happens to a struct
 
-`sort.sort(items)` sorts by `<`. Nox has no operator overloading, so `<`
-exists for numbers and nothing else. Try it on people and you get:
+`sort.sort(items)` sorts by `<`, or by a type's `order` method when it
+has one, as text does. Nox has no operator overloading, so `<` exists
+for numbers and nothing else. Try it on people and you get:
 
 ```text
-error: 'sort' can't be used with T = Person: compares items with `<`; sort other types with sort_by
+error: 'sort' can't be used with T = Person: compares items with `<` or their `order` method; sort other types with sort_by
         std.sort.sort(people mut&[..]);
                      ^
-note: required at lib/std/sort.nox:108:5
+note: required at lib/std/sort.nox:194:5
 ```
 
 That's Hartzell's first complaint about C++ templates, addressed: the
@@ -107,7 +108,7 @@ the standard library:
 <!-- fragment -->
 ```nox
 with T: type {
-    require(T.supports(.order), "compares items with `<`; sort other types with sort_by");
+    require(T.supports(.order) or T.is.comparable(), "compares items with `<` or their `order` method; sort other types with sort_by");
     sort := proc(items: *mut []T) { ... };
 }
 ```
@@ -167,8 +168,8 @@ pointers) and the error walks down through every predicate that said no:
 ```text
 error: 'smallest' can't be used with T = Version: `ordered(T)` is false
 note: because `Version.has.method("less", proc(Version, Version) -> bool)` is false
-note: because `same_type(proc(*Version, *Version) -> bool, proc(Version, Version) -> bool)` is false
-note: required at sorting.nox:9:5
+note: because `Version.less` is `proc(*Version, *Version) -> bool`
+note: required at sorting.nox:11:5
 ```
 
 No new syntax was needed for any of this: no `trait`, no `impl`, no

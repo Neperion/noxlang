@@ -76,11 +76,11 @@ test_runtime := proc() -> Result(Error) {
 The formatting procedure the compiler generates is short: for each
 `{value#spec}` it calls `format.write(T, buffer, value, spec)`, a
 generic procedure in `lib/builtin/format.nox`. That procedure handles
-integers itself, floats through C's `snprintf`, and *everything else by
-reflection*: a struct is its name and its fields, a union its active
-variant, an optional `null` or its value, an array its items. It's the
-`for f: in T.fields` loop from chapter 13 of the book, unrolled per type
-at compile time.
+integers and floats itself, and *everything else by reflection*: a
+struct is its name and its fields, a union its active variant, an
+optional `null` or its value, an array its items. It's the `for f: in
+T.fields` loop from chapter 13 of the book, unrolled per type at compile
+time.
 
 So `println(p)` for any struct `p` just works, and the compiled code for
 it is a fixed sequence of writes, specialized for that struct, with no
@@ -123,11 +123,12 @@ if the panic actually happens.
 
 ## What it costs
 
-- Each f-string with run-time values generates one small C function. A
+- Each f-string with run-time values generates one small procedure. A
   program with thousands of different f-strings has thousands of them,
   each a handful of calls.
 - Floats are written by Ryu (shortest text that reads back exactly), in
-  Nox; `snprintf` is left for a given precision.
+  Nox, and so are floats of a given precision. Nothing calls `snprintf`,
+  so a chip without a C library prints them too.
 - A type prints by structure unless asked otherwise. A type that wants
   another look has a method returning `Format.from(self, write&)`, and
   callers ask for it: `f"{p&.fmt()}"`.
