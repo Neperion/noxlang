@@ -8,8 +8,8 @@ summary: Libraries for Nox: windows, input and sound, graphics on the GPU and us
 
 Nox comes with a standard library: collections, text, files, processes,
 threads and event loops, JSON, HTTP and TLS. It has a
-[guide](../reference/stdlib.md) and an entry for
-[every name](../std/index.md). These
+[guide](reference/stdlib.md) and an entry for
+[every name](std/index.md). These
 libraries are apart from it, for programs with a window.
 
 </header>
@@ -108,19 +108,19 @@ no releases yet, and they change along with the language. If your program
 uses media or gpu beside ui, take the commits that
 [ui's own build.nox](https://github.com/Neperion/ui/blob/main/build.nox)
 names, so that all of it shares one copy. The reference has the rest about
-[packages](../reference/tooling.md#packages).
+[packages](reference/tooling.md#packages).
 
 ## C libraries
 
 A C library needs no wrapper: import its header and call it. The
-book shows how in [C headers are modules too](../book/14-modules.md#c-headers-are-modules-too)
-and [Importing a header](../book/17-c-and-the-machine.md#importing-a-header).
+book shows how in [C headers are modules too](book/14-modules.md#c-headers-are-modules-too)
+and [Importing a header](book/17-c-and-the-machine.md#importing-a-header).
 
 ## For editors
 
 [tree-sitter-nox](https://github.com/Neperion/tree-sitter-nox) is a grammar
 for Neovim, Helix, Zed and other editors that use tree-sitter. VS Code has
-[an extension of its own](../reference/tooling.md#editors).
+[an extension of its own](reference/tooling.md#editors).
 
 ## Yours
 

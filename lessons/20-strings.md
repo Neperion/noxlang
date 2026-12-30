@@ -8,6 +8,10 @@ it is always valid UTF-8.
 `s mut&.print(a, f"...")` adds an f-string to it. The values are written
 straight into the string; no text is made on the side.
 
+An `append` that finds no memory leaves `numbered` through its `try`. The
+`defer` named `@undo` frees the text on that way out; `break @undo` calls it
+off once the text is the caller's.
+
 **Your turn.** The lists end in a comma. Put `, ` before each name but the
 first instead: `list.text.len > 0` tells whether something is there.
 
@@ -18,9 +22,11 @@ using std.prelude;
 
 numbered := proc(a: Allocator, names: *[]*str) -> Result(Error, String) {
     list: String = .{ };
+    @undo defer list mut&.drop(a);
     for name: in names, i: in 1.. {
         try list mut&.print(a, f"{i}. {name*}, ");
     }
+    break @undo;
     return list;
 };
 
@@ -44,10 +50,12 @@ using std.prelude;
 
 numbered := proc(a: Allocator, names: *[]*str) -> Result(Error, String) {
     list: String = .{ };
+    @undo defer list mut&.drop(a);
     for name: in names, i: in 1.. {
         if list.text.len > 0 { try list mut&.append(a, ", "&) }
         try list mut&.print(a, f"{i}. {name*}");
     }
+    break @undo;
     return list;
 };
 
