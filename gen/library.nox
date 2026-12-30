@@ -24,7 +24,7 @@ markdown := import("markdown.nox");
 fs := std.fs;
 Stream := std.Stream;
 
-export { Library, Package, Part, Module, Shown, Which }
+export { Library, Package, Part, Other, Module, Shown, Which }
 
 // Which library. The standard one, unless told otherwise:
 //
@@ -63,6 +63,7 @@ Package := struct {
     parts: *[]Part = UNNAMED&,
     listed: *str = "Modules"&,  // what the list of its pages is called
     called: *[](*str, *str) = std.mem.empty((*str, *str)),  // what examples call a value, and its type: `("u"&, "Ui"&)` leads `u.button` to `Ui.button`
+    others: *[]Other = std.mem.empty(Other),    // packages it hands on: a module of one that it exports is documented here too
     std: ?*mut Library = null,  // another library's: where names of the standard one lead,
     std_at: *str = ""&,         //   and the address of its pages
 };
@@ -72,6 +73,13 @@ Part := struct {
     path: *str,
     title: *str,
     page: *str,                 // its name, without `.html`
+};
+
+// A package that the library imports by name (`import("codec/image.nox")`).
+Other := struct {
+    name: *str,
+    root: *str,                 // its folder
+    repo: *str,                 // its repository's address
 };
 
 // A declaration: `name := ...`, `Type.name := ...`, `name: type;`.
@@ -274,16 +282,44 @@ Library.read_rest := proc(this: *mut Self) -> Result(Error) {
 // The file that the one at `at` imports as `path`; null when it is of
 // another library (`import("media/platform/types.nox")`).
 Library.file_from := proc(this: *mut Self, at: usize, path: *str) -> Result(Error, ?usize) {
-    whole := try beside(this*.a, this*.files.elems[at]*.path, path);
-    if !this.of_std() and !fs.exists(this*.s, try f"{this*.root}/{whole}".allocate(this*.a)) { return null }
+    whole := path if this.other(path) != null else try beside(this*.a, this*.files.elems[at]*.path, path);
+    if !this.of_std() and !fs.exists(this*.s, try this.on_disk(whole)) { return null }
     return try this.file(whole);
 };
 
+// The package of `Package.others` that a file is in, by its path's first folder.
+Library.other := proc(this: *Self, path: *str) -> ?Other {
+    for o: in this*.is.others {
+        if path.len > o*.name.len and path.starts_with(o*.name) and path[o*.name.len]* == '/' { return o* }
+    }
+    return null;
+};
+
+// Where the file at `path` is.
+Library.on_disk := proc(this: *Self, path: *str) -> Result(AllocError, *str) {
+    if this.other(path)? => o: { return try f"{o.root}{path.part(o.name.len, path.len)}".allocate(this*.a) }
+    return try f"{this*.root}/{path}".allocate(this*.a);
+};
+
+// Its page in its repository.
+Library.on_web := proc(this: *Self, path: *str) -> Result(AllocError, *str) {
+    if this.other(path)? => o: { return try f"{o.repo}/blob/main{path.part(o.name.len, path.len)}".allocate(this*.a) }
+    return try f"{this*.repo}/blob/main/{this*.is.source}{path}".allocate(this*.a);
+};
+
 // The module that an exported name stands for: `import("fs.nox")` itself,
-// or another name of the file for one (`tar := tar_module;`).
+// or another name of the file for one (`tar := tar_module;`), or what an
+// imported file has under a name (`wav := codec.wav;`).
 Library.imported := proc(this: *mut Self, at: usize, d: Decl) -> Result(Error, ?usize) {
     given := d.given;
     if given.other => name: {
+        if name.index_of_scalar('.')? => dot: {
+            k := this.index_of(at, name.part(0, dot))? orelse return null;
+            path := this*.files.elems[at]*.decls.elems[k]*.given.file orelse return null;
+            file := (try this.file_from(at, path))? orelse return null;
+            n := this.index_of(file, name.part(dot + 1, name.len))? orelse return null;
+            return this.imported(file, this*.files.elems[file]*.decls.elems[n]*);
+        }
         i := this.index_of(at, name)? orelse return null;
         given = this*.files.elems[at]*.decls.elems[i]*.given;
     }
@@ -357,10 +393,12 @@ beside := proc(a: Allocator, from: *str, path: *str) -> Result(AllocError, *str)
 Library.file := proc(this: *mut Self, path: *str) -> Result(Error, usize) {
     a := this*.a;
     if this*.by_path&.get(path)? => n: { return n }
-    source := try (*str).parse(try fs.read_file(this*.s, a, try f"{this*.root}/{path}".allocate(a)));
+    source := try (*str).parse(try fs.read_file(this*.s, a, try this.on_disk(path)));
     reader := Reader{ .a = a, .source = source };
     try reader mut&.start(path);
-    file := File{ .path = path, .doc = try without_name(a, reader&.top(), this*.is.name) };
+    own := this*.is.name;
+    if this.other(path)? => o: { own = o.name }
+    file := File{ .path = path, .doc = try without_name(a, reader&.top(), own) };
     try reader mut&.declarations(file.decls mut&, reader.tokens.len - 1, ""&, ""&);
     for d: in file.decls.elems {
         for name: in reader.exports.elems {
@@ -1038,7 +1076,7 @@ Library.render := proc(this: *mut Self, n: usize, links: markdown.Links) -> Resu
     of_std := this.of_std();
     try highlight.escape(a, title mut&, is.title if n == 0 else module.name);
     try h mut&.print(a, f"<h1>{title.text if n == 0 or module.titled else try f"<code>{title.text}</code>".allocate(a)}</h1>\n");
-    if module.heading == null { try h mut&.print(a, f"<p class=\"from\"><a href=\"{this*.repo}/blob/main/{is.source}{file.path}\">{is.source}{file.path}</a></p>\n") }
+    if module.heading == null { try h mut&.print(a, f"<p class=\"from\"><a href=\"{try this.on_web(file.path)}\">{is.source}{file.path}</a></p>\n") }
     if n == 0 {
         try h mut&.append(a, is.intro);
     } else {
@@ -1175,7 +1213,7 @@ Library.entry := proc(this: *mut Self, h: *mut String, toc: *mut List(markdown.H
     try highlight.escape(a, heading mut&, e.name);
     try heading mut&.append(a, "</code>"&);
     try toc.append(a, .{ .level = level, .id = e.id, .html = heading.text });
-    try h.print(a, f"<h{level} id=\"{e.id}\">{heading.text}<a class=\"source\" href=\"{this*.repo}/blob/main/{this*.is.source}{file.path}#L{d.line}\">source</a></h{level}>\n");
+    try h.print(a, f"<h{level} id=\"{e.id}\">{heading.text}<a class=\"source\" href=\"{try this.on_web(file.path)}#L{d.line}\">source</a></h{level}>\n");
     try h.append(a, "<pre class=\"code sig\"><code>"&);
     if d.needs.len > 0 {
         // what the types must be, as the `with` block has it
