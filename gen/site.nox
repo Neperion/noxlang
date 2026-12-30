@@ -12,7 +12,8 @@
 // Links between docs become links between pages; links to other files of
 // the repository go to GitHub, and every page links to its own source
 // there, to report a mistake or correct it. search-index.js holds the text of every
-// page for the search (static/search.js), and sitemap.xml every address.
+// page for the search (static/search.js), sitemap.xml every address, and
+// llms.txt what a language model should read first (llmstxt.org).
 //
 // The blogs come from blogs/: each folder is a blog with a blog.md (its
 // title, tagline and About), a theme.css (its look, under
@@ -87,6 +88,7 @@ Site := struct {
 // The sidebar's order; pages not listed follow in file name order.
 ORDER := [
     "learn/tour.html"&,
+    "learn/what-to-use.html"&,
     "learn/examples.html"&,
     "reference/language.html"&,
     "reference/stdlib.html"&,
@@ -159,6 +161,7 @@ main := proc() -> Result(Error) {
     try site mut&.write_feeds();
     try site mut&.write_search();
     try site mut&.write_sitemap();
+    try site mut&.write_llms();
     println(f"site: {site.pages.elems.len} pages in {site.out}");
     return .ok;
 };
@@ -629,6 +632,26 @@ Site.write_sitemap := proc(this: *mut Self) -> Result(Error) {
     }
     try x mut&.append(a, "</urlset>\n"&);
     return try fs.write_file(this*.s, try f"{this*.out}/sitemap.xml".allocate(a), x.text);
+};
+
+// What a language model that is about to write Nox should read: the text of
+// content/llms.txt, then the pages of these sections.
+Site.write_llms := proc(this: *mut Self) -> Result(Error) {
+    a := this*.a;
+    x: String = .{ };
+    intro := try fs.read_file(this*.s, a, try f"{this*.www}/content/llms.txt".allocate(a));
+    try x mut&.append(a, try (*str).parse(intro));
+    try x mut&.replace(a, "BASE"&, this*.base);
+    for part: in SECTIONS {
+        (key:, name:) = part;
+        if !key.eq("learn"&) and !key.eq("book"&) and !key.eq("reference"&) { continue }
+        try x mut&.print(a, f"\n## {name}\n\n");
+        for page: in this*.pages.elems {
+            if !page*.section.eq(key) { continue }
+            try x mut&.print(a, f"- [{page*.title}]({try this.address(page)})\n");
+        }
+    }
+    return try fs.write_file(this*.s, try f"{this*.out}/llms.txt".allocate(a), x.text);
 };
 
 // The text of every page, by section, for static/search.js.
