@@ -13,16 +13,16 @@ the price buys.
 
 ## What it buys
 
-A loop that goes one step too far:
+A loop that is told to go one step too far:
 
 <!-- fails -->
 ```nox
 std := import("std.nox");
 using std.prelude;
 
-average := proc(xs: *[]i32) -> i32 {
+average := proc(xs: *[]i32, n: usize) -> i32 {
     total: i32 = 0;
-    for i: usize in 0..xs.len + 1 {
+    for i: in 0..n {
         total += xs[i]*;
     }
     return total / i32.from(xs.len);
@@ -30,7 +30,7 @@ average := proc(xs: *[]i32) -> i32 {
 
 main := proc() {
     scores := [90, 85, 77, 64, 40];
-    println(f"{average(scores&[0..4])}");      // the best four
+    println(f"{average(scores&[0..4], 5)}");   // the best four
 };
 ```
 
@@ -52,6 +52,10 @@ The right answer is 79. The fifth number it added is the 40 it was told
 to leave out, because that is what sits in memory after the slice. In
 another program it could be anything, or a crash, and nothing would say
 where.
+
+(Written as `for i: in 0..=xs.len`, that loop can only fail, so it doesn't
+compile at all, in any mode. The checks are for what the compiler can't
+tell, such as an `n` that comes from elsewhere.)
 
 The same holds for the rest of the catalogue's first section:
 indexes and slices, `x?` on `null`, reading a union variant that isn't

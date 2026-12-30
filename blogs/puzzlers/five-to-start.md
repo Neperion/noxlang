@@ -64,8 +64,9 @@ add := proc(a: u8, b: u8) -> u8 {
 };
 
 main := proc() {
-    println(f"{add(100, 100)}");
-    println(f"{add(200, 100)}");
+    for n: u8 in [100, 200] {
+        println(f"{add(n, 100)}");
+    }
 };
 ```
 
@@ -74,7 +75,7 @@ and the `return` then wraps it to 44. What does Nox do?
 
 <details><summary>Answer</summary>
 
-It prints the first line, then stops:
+It prints one sum, then stops:
 
 ```text
 200
@@ -83,10 +84,13 @@ panic: integer overflow
 ```
 
 Nox has no integer promotion: `u8 + u8` is a `u8`, and a result that
-doesn't fit is an error. This time the values come from parameters, so
-the compiler can't see them and the check happens at run time (in
-`debug` and `safe` builds; `fast` and `small` drop it, and an overflow
-is then undefined behaviour, as in C's signed arithmetic). When wrapping is what you want, ask for it:
+doesn't fit is an error. This time the values come from a loop, and only
+one turn of it goes wrong, so the check happens at run time (in `debug`
+and `safe` builds; `fast` and `small` drop it, and an overflow is then
+undefined behaviour, as in C's signed arithmetic). A plain
+`add(200, 100)` can only fail, so it doesn't compile: the error is where
+the call is, and says what the sum would be. When wrapping is what you
+want, ask for it:
 `u8.wrapping.add(a, b)` gives 44, and `u8.saturating.add(a, b)` gives
 255.
 
