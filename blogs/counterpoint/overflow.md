@@ -145,8 +145,9 @@ Here's the program from his post, in Nox:
 std := import("std.nox");
 using std.prelude;
 
+static x: u8 = 255;
+
 main := proc() {
-    x: u8 = 255;
     x += 1;
     println(x);
 };
@@ -154,8 +155,12 @@ main := proc() {
 
 ```text
 panic: integer overflow
-    at example.nox:6:5
+    at example.nox:7:5
 ```
+
+(`x` is a `static` here for the example's sake. As a local variable,
+nothing but 255 can be in it, so `x += 1` doesn't compile: 256 does not
+fit in a `u8`.)
 
 That's a `debug` build, the default. Across the four modes:
 

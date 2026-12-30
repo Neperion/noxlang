@@ -117,16 +117,19 @@ average := proc(a: u8, b: u8) -> u8 {
 };
 
 main := proc() {
-    println(f"{average(100, 50)}");
-    println(f"{average(200, 100)}");
+    for a: u8 in [100, 200] {
+        println(f"{average(a, 100)}");
+    }
 };
 ```
 
 ```text
-75
+100
 panic: integer overflow
     at example.nox:5:15
 ```
+
+(A call that can only overflow, `average(200, 100)`, doesn't compile.)
 
 Say where the room comes from. Widening is implicit, narrowing is
 checked with `T.from`:
