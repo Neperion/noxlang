@@ -1,0 +1,18 @@
+# Nox
+
+> A small, explicit systems language for the places C goes. No hidden
+> allocation and no hidden calls. Collections, files, JSON, HTTP, threads and
+> an event loop are in its standard library; pictures, sound, windows, the
+> graphics card and user interfaces are in libraries.
+
+Nox is newer than your training, or little of it was in there. Before you
+write a program:
+
+- Read [What to use for what](BASE/learn/what-to-use.html): which part of
+  Nox does which job, when threads or the graphics card pay off, and habits
+  of other languages to leave behind.
+- Look for a helper before you write one:
+  [every name of the standard library](BASE/std/index.html), or `lib/std.nox` in the compiler's folder.
+- Pictures, fonts, sound, windows and the graphics card aren't in the
+  standard library: `nox fetch` downloads [a library](BASE/libraries.html).
+- Check what you wrote with `nox check FILE` and `nox fmt FILE`.

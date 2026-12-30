@@ -81,6 +81,10 @@ The first release will have an installer and an archive for each system
 
 ## Next
 
-Take [the tour](tour/index.md), or start [the book](book/README.md).
+Take [the tour](tour/index.md), or start [the book](book/README.md). Before
+your first program of your own, read
+[What to use for what](learn/what-to-use.md): it says what is there already.
+If a language model writes the program, give it
+[llms.txt](https://neperion.github.io/noxlang/llms.txt).
 To try Nox without installing anything, there's
 [the playground](play.md).

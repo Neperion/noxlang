@@ -120,7 +120,9 @@ A page under `content/` links as if it were in `docs/`.
 
 Every page tells search engines what it is about: the `summary:` of its
 front matter (`---` lines at the top, for a post and for a page of
-`content/`), else its first sentences. `sitemap.xml` lists the pages.
+`content/`), else its first sentences. `sitemap.xml` lists the pages, and
+`llms.txt` (its start is `content/llms.txt`) tells a language model what to
+read before it writes Nox.
 
 The bottom of every page has a link that opens an issue about it on the core
 repository (its "Documentation" form, with the page filled in), and one

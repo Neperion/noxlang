@@ -10,7 +10,10 @@ Nox comes with a standard library: collections, text, files, processes,
 threads and event loops, JSON, HTTP and TLS. It has a
 [guide](reference/stdlib.md) and an entry for
 [every name](std/index.md). These
-libraries are apart from it, for programs with a window.
+libraries are apart from it: pictures, fonts, sound, windows and the graphics
+card. They aren't installed with Nox: a program
+[downloads the ones it uses](#adding-one-to-a-program).
+[What to use for what](learn/what-to-use.md) says which part does which job.
 
 </header>
 <section class="made lib">
@@ -103,7 +106,8 @@ Then the program imports it by name:
 ui := import("ui");
 ```
 
-COMMIT is the commit you want, from the library's page: the libraries have
+COMMIT is the commit you want: `git ls-remote https://github.com/Neperion/ui HEAD`
+prints the newest. The libraries have
 no releases yet, and they change along with the language. If your program
 uses media or gpu beside ui, take the commits that
 [ui's own build.nox](https://github.com/Neperion/ui/blob/main/build.nox)
