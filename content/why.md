@@ -254,10 +254,11 @@ interrupts and prints the result takes
   changes that.
 - **Not Zig's toolchain.** One Zig download compiles C and Zig for most
   targets, runs your build script, and has years of production users
-  behind it. Nox needs a C compiler as soon as a program uses C or is
-  for anything but x86-64 Linux and WebAssembly. It fetches the packages
-  a project names, by address and hash, but has no registry and no build
-  scripts yet.
+  behind it. Nox needs a C compiler as soon as a program uses C, or
+  is for anything but Linux, x86-64 Windows, macOS on Apple silicon and
+  WebAssembly. It fetches the packages a project names, by address and
+  hash, but has no registry. A project's programs, and the files made
+  before a build, are a list that Nox reads, not a script it runs.
 - **Not a big ecosystem.** The standard library is young. Every C
   library is available through its header, which helps.
 

@@ -179,15 +179,20 @@ write `x* = 0` without a separate `|*x|` form.
 
 **`zig cc` and the bundled toolchain.** Zig ships a C compiler, with
 libc for every target. Nox writes its machine code itself, and builds a
-program that uses no C for x86-64 Linux or WebAssembly with nothing else
-installed. C headers, C files and the other targets need a C compiler on
+program that uses no C with nothing else installed: for Linux, x86-64
+Windows, macOS on Apple silicon and WebAssembly, whichever of them you
+are on. C headers, C files and the other targets need a C compiler on
 your machine, and a cross one when the target is another system.
 
-**`build.zig`.** A `build.nox` names the packages a project uses, by
-address and hash or by path, much as `build.zig.zon` does, and
-`nox fetch` gets them. It is a list, read and never run: the steps of a
-build are command-line options today. A build system written in Nox is
-on the [roadmap](../../reference/roadmap.md).
+**`build.zig`.** A `build.nox` is a list, read and never run. It names
+the packages a project uses, by address and hash or by path, much as
+`build.zig.zon` does, and `nox fetch` gets them. It also names the
+project's programs with their options, which `nox build NAME` builds, and
+the [steps](../../reference/tooling.md#steps) that make some of its
+files. The work of a step is an ordinary Nox program, so what you'd
+write in `build.zig` goes there. What a list can't say is a condition: a
+build with choices of its own is a program you write, or a script. The
+steps of a package you use never run on your computer.
 
 **Duck-typed `anytype` without ceremony.** It works the same way in a
 `with T: type` block, but Nox asks you to start that block with guards
