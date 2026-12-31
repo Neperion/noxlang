@@ -89,6 +89,7 @@ Site := struct {
 ORDER := [
     "learn/tour.html"&,
     "learn/what-to-use.html"&,
+    "learn/everyday.html"&,
     "learn/examples.html"&,
     "reference/language.html"&,
     "reference/stdlib.html"&,

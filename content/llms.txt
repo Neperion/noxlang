@@ -12,6 +12,8 @@ write a program:
   Nox does which job, when threads or the graphics card pay off, and habits
   of other languages to leave behind.
 - Look for a helper before you write one:
+  [more than a hundred everyday tasks](BASE/learn/everyday.html), each with
+  code that is compiled and run by the tests,
   [every name of the standard library](BASE/std/index.html), or `lib/std.nox` in the compiler's folder.
 - Pictures, fonts, sound, windows and the graphics card aren't in the
   standard library: `nox fetch` downloads [a library](BASE/libraries.html).
