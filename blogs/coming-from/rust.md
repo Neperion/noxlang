@@ -264,8 +264,11 @@ iterator by hand.
 **Cargo and crates.io.** A `build.nox` names the packages a project
 uses, by address and hash or by path, and `nox fetch` gets them. There's
 no registry to search and no version solver. C libraries come in through
-their headers. A build system written in Nox, like Zig's `build.zig`, is
-on the [roadmap](../../reference/roadmap.md).
+their headers. Where you'd write a `build.rs`, `build.nox` names a
+[step](../../reference/tooling.md#steps): a Nox program and the file it
+makes, which runs again when something it read has changed. The steps of
+a package you use never run on your computer: it comes with the files
+they make.
 
 **Macros and `derive`.** Compile-time code is ordinary Nox, so there's
 no second language to learn, but also no way to generate syntax.
