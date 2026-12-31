@@ -238,7 +238,9 @@ data, as C does.
 gives bytes (`*[]u8`); `s.part(a, b)` gives text, checking that both
 ends fall between characters. Paths, arguments and environment
 variables are bytes, as `OsStr` is. Iterating a string gives bytes;
-`s.chars()` gives code points.
+`s.chars()` gives each `char`, one valid code point in 4 bytes as
+Rust's is. The difference: `'a'` is a `char` or a byte, whichever the
+place asks for, so there's no `b'a'`.
 
 ## What you'll miss
 
